@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Graphite – Design interfaces on iPad</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", Arial, sans-serif;
+    font-weight: 300;
+    color: #3a332d;
+    background: #faf6ee;
+    -webkit-font-smoothing: antialiased;
+    text-align: center;
+  }
+  .intro { padding: 110px 24px 90px; position: relative; }
+  .intro::after {
+    content: ""; display: block; width: 1px; height: 64px; background: #e3c5ae; margin: 80px auto 0;
+  }
+  .intro h1 {
+    max-width: 760px; margin: 0 auto;
+    font-size: clamp(15px, 1.5vw, 18px);
+    line-height: 2.1;
+    font-weight: 300;
+    letter-spacing: 0.08em;
+    color: #8c8279;
+  }
+  .intro h1 strong {
+    display: block; margin-bottom: 28px;
+    font-weight: 300; font-size: 12px; text-transform: uppercase; letter-spacing: 0.42em; color: #d99a72;
+  }
+  .section { padding: 20px 56px 140px; }
+  .section h2 {
+    font-size: clamp(26px, 3vw, 38px);
+    font-weight: 200;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: #3a332d;
+    margin-bottom: 64px;
+  }
+  .stage { display: flex; justify-content: center; }
+  .ipad {
+    width: min(100%, 860px);
+    aspect-ratio: 1.39 / 1;
+    background: #fffdf9;
+    border-radius: 36px;
+    padding: 18px;
+    border: 1px solid #e4d9ca;
+    box-shadow: 0 30px 70px -30px rgba(120, 90, 60, .22);
+    position: relative;
+  }
+  .ipad::before {
+    content: ""; position: absolute; top: 8px; left: 50%;
+    width: 4px; height: 4px; border-radius: 50%; background: #d9cdbd;
+  }
+  .screen {
+    width: 100%; height: 100%; background: #f3ece0;
+    border-radius: 20px; overflow: hidden; position: relative;
+    border: 1px solid #e4d9ca;
+  }
+  .screen img, .screen video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .placeholder {
+    height: 100%; display: grid; place-items: center;
+    color: #b9a999; font-size: 12px; letter-spacing: 0.3em; text-transform: uppercase; text-align: center;
+  }
+  .home-bar {
+    position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
+    width: 15%; height: 2px; border-radius: 2px; background: #d99a72; z-index: 2;
+  }
+  @media (max-width: 600px) {
+    .intro { padding: 64px 24px 56px; }
+    .section { padding: 16px 20px 80px; }
+    .ipad { border-radius: 22px; padding: 10px; }
+    .screen { border-radius: 13px; }
+  }
+</style>
+</head>
+<body>
+  <header class="intro">
+    <h1><strong>Meet Graphite,</strong> a fresh way to design interfaces on iPad. Sketch freely with Apple Pencil, explore ideas with AI, and turn rough concepts into fully functional UI designs. Step away from your desk and rediscover the joy of creative experimentation.</h1>
+  </header>
+
+  <section class="section">
+    <h2>Sketch your ideas.</h2>
+    <div class="stage">
+      <div class="ipad">
+        <div class="screen">
+          <!-- Replace the placeholder below with your content, e.g.:
+               <img src="screenshot.png" alt="Graphite app screenshot">
+               or <video src="demo.mp4" autoplay loop muted playsinline></video> -->
+          <div class="placeholder">Your content here</div>
+          <div class="home-bar"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</body>
+</html>

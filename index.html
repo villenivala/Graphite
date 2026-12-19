@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Graphite – Design interfaces on iPad</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html { background: linear-gradient(170deg, #ece8f8 0%, #e4e9f9 45%, #dcedfa 100%) no-repeat; background-color: #e4e9f9; min-height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", Arial, sans-serif;
+    font-weight: 300;
+    color: #2a2f45;
+    background: transparent;
+    min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  .mono, .label {
+    font-family: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: #8a8fb5;
+  }
+  .intro { padding: 96px 7vw 72px; display: grid; grid-template-columns: 1fr 2fr; gap: 40px; }
+  .intro .label { padding-top: 12px; }
+  .intro h1 {
+    max-width: 800px;
+    font-size: clamp(22px, 2.6vw, 34px);
+    line-height: 1.35;
+    font-weight: 300;
+    letter-spacing: -0.02em;
+    color: #8a90ad;
+  }
+  .intro h1 strong { color: #2a2f45; font-weight: 400; }
+  .section { padding: 40px 4vw 140px 7vw; }
+  .head { display: grid; grid-template-columns: 1fr 2fr; gap: 40px; margin-bottom: 48px; padding-right: 7vw; }
+  .head h2 { font-size: clamp(28px, 3.4vw, 46px); font-weight: 300; letter-spacing: -0.035em; grid-column: 1; }
+  .head .label { grid-column: 1; margin-bottom: 14px; }
+  .stage { display: flex; justify-content: flex-end; }
+  .ipad {
+    width: 100%;
+    max-width: 920px;
+    aspect-ratio: 1.39 / 1;
+    background: #fbfbff;
+    border-radius: 38px;
+    padding: 18px;
+    border: 1px solid rgba(255,255,255,.9);
+    box-shadow: 0 40px 90px -30px rgba(90, 100, 170, .35), 0 0 0 1px rgba(120,130,190,.15);
+    position: relative;
+    border-top-right-radius: 38px;
+  }
+  .ipad::before {
+    content: ""; position: absolute; top: 8px; left: 50%;
+    width: 5px; height: 5px; border-radius: 50%; background: #c9cde6;
+  }
+  .screen { width: 100%; height: 100%; background: linear-gradient(160deg,#f3f1fc,#eef5fc); border-radius: 22px; overflow: hidden; position: relative; border: 1px solid rgba(120,130,190,.15); }
+  .screen img, .screen video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .placeholder {
+    height: 100%; display: grid; place-items: center; text-align: center;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: #a3a8c8;
+  }
+  .home-bar {
+    position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
+    width: 15%; height: 3px; border-radius: 2px; background: #2a2f45; opacity: .6; z-index: 2;
+  }
+  @media (max-width: 800px) {
+    .intro, .head { grid-template-columns: 1fr; gap: 16px; padding-left: 24px; padding-right: 24px; }
+    .intro { padding-top: 56px; padding-bottom: 40px; }
+    .section { padding: 16px 16px 80px 24px; }
+    .head { padding-left: 0; }
+    .ipad { border-radius: 22px; padding: 10px; }
+    .screen { border-radius: 13px; }
+  }
+</style>
+</head>
+<body>
+  <header class="intro">
+    <h1><strong>Meet Graphite,</strong> a fresh way to design interfaces on iPad. Sketch freely with Apple Pencil, explore ideas with AI, and turn rough concepts into fully functional UI designs. Step away from your desk and rediscover the joy of creative experimentation.</h1>
+  </header>
+
+  <section class="section">
+    <div class="head">
+      <h2>Sketch your ideas.</h2>
+    </div>
+    <div class="stage">
+      <div class="ipad">
+        <div class="screen">
+          <!-- Replace the placeholder below with your content, e.g.:
+               <img src="screenshot.png" alt="Graphite app screenshot">
+               or <video src="demo.mp4" autoplay loop muted playsinline></video> -->
+          <div class="placeholder">Your content here</div>
+          <div class="home-bar"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</body>
+</html>
