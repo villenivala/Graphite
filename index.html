@@ -35,11 +35,22 @@
   .head { display: grid; grid-template-columns: 1fr 2fr; gap: 40px; margin-bottom: 48px; padding-right: 7vw; }
   .head h2 { font-size: clamp(28px, 3.4vw, 46px); font-weight: 300; letter-spacing: -0.035em; grid-column: 1; }
   .head .label { grid-column: 1; margin-bottom: 14px; }
-  .stage { display: flex; justify-content: flex-end; }
+  .stage { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 560px); gap: 6vw; align-items: center; padding-right: 3vw; }
+  .steps { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; max-width: 360px; }
+  .step { position: relative; padding: 18px 20px 20px; border-radius: 18px; cursor: pointer; transition: background .4s ease, opacity .4s ease; opacity: .55; }
+  .step:hover { opacity: .8; }
+  .step.active { opacity: 1; background: rgba(255,255,255,.55); box-shadow: 0 10px 30px -18px rgba(90,100,170,.45); }
+  .step .num { display: block; margin-bottom: 8px; }
+  .step h3 { font-size: 20px; font-weight: 400; letter-spacing: -0.02em; color: #2a2f45; margin-bottom: 6px; }
+  .step p { font-size: 15px; line-height: 1.5; color: #5d6385; }
+  .step .bar { position: absolute; left: 20px; right: 20px; bottom: 8px; height: 2px; border-radius: 1px; background: rgba(120,130,190,.18); overflow: hidden; opacity: 0; transition: opacity .3s; }
+  .step.active .bar { opacity: 1; }
+  .step .bar i { display: block; height: 100%; width: 0; background: #6a58f0; }
+  .step button { all: unset; position: absolute; inset: 0; border-radius: 18px; }
+  .step button:focus-visible { outline: 2px solid #6a58f0; outline-offset: 2px; }
   .ipad {
     width: 100%;
-    max-width: 920px;
-    aspect-ratio: 1.39 / 1;
+    max-width: 560px;
     background: #fbfbff;
     border-radius: 38px;
     padding: 18px;
@@ -52,8 +63,11 @@
     content: ""; position: absolute; top: 8px; left: 50%;
     width: 5px; height: 5px; border-radius: 50%; background: #c9cde6;
   }
-  .screen { width: 100%; height: 100%; background: linear-gradient(160deg,#f3f1fc,#eef5fc); border-radius: 22px; overflow: hidden; position: relative; border: 1px solid rgba(120,130,190,.15); }
-  .screen img, .screen video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .screen { width: 100%; aspect-ratio: 3 / 4; background: linear-gradient(160deg,#f3f1fc,#eef5fc); border-radius: 22px; overflow: hidden; position: relative; }
+  .screen video { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .screen video { position: absolute; inset: 0; opacity: 0; transition: opacity .7s ease; }
+  .screen video.on { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { .screen video { transition: none; } }
   .placeholder {
     height: 100%; display: grid; place-items: center; text-align: center;
     font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -69,6 +83,9 @@
     .section { padding: 16px 16px 80px 24px; }
     .head { padding-left: 0; }
     .ipad { border-radius: 22px; padding: 10px; }
+    .stage { grid-template-columns: 1fr; gap: 28px; padding-right: 8px; }
+    .steps { max-width: none; order: 2; }
+    .step { padding: 14px 16px 18px; }
     .screen { border-radius: 13px; }
   }
 </style>
@@ -80,19 +97,58 @@
 
   <section class="section">
     <div class="head">
-      <h2>Sketch your ideas.</h2>
+      <h2>From sketch to screen.</h2>
     </div>
     <div class="stage">
+      <ol class="steps" aria-label="What the demo shows">
+        <li class="step active" data-i="0"><span class="mono num">01 · Sketch</span><h3>Rough it out with Pencil</h3><p>Draw a quick wireframe of a phone screen. Shape Assist turns a wobbly circle into a clean one.</p><span class="bar"><i></i></span><button aria-label="Play part 1: Sketch" aria-current="true"></button></li>
+        <li class="step" data-i="1"><span class="mono num">02 · Build</span><h3>Build with editable layers</h3><p>Add a column grid, draw a card inside the phone frame and refine its size and styling in the inspector.</p><span class="bar"><i></i></span><button aria-label="Play part 2: Build"></button></li>
+        <li class="step" data-i="2"><span class="mono num">03 · Ship</span><h3>Add type and export</h3><p>Set the headline, then export the finished screen as a PNG, ready to share.</p><span class="bar"><i></i></span><button aria-label="Play part 3: Ship"></button></li>
+      </ol>
       <div class="ipad">
         <div class="screen">
-          <!-- Replace the placeholder below with your content, e.g.:
-               <img src="screenshot.png" alt="Graphite app screenshot">
-               or <video src="demo.mp4" autoplay loop muted playsinline></video> -->
-          <div class="placeholder">Your content here</div>
+          <video class="on" src="clip1-sketch.mp4" poster="clip1-sketch.jpg" muted playsinline preload="auto" aria-label="Demo part 1: sketching a phone screen with Apple Pencil"></video>
+          <video src="clip2-build.mp4" poster="clip2-build.jpg" muted playsinline preload="metadata" aria-label="Demo part 2: building the screen as real layers"></video>
+          <video src="clip3-ship.mp4" poster="clip3-ship.jpg" muted playsinline preload="metadata" aria-label="Demo part 3: adding text and exporting"></video>
           <div class="home-bar"></div>
         </div>
       </div>
     </div>
   </section>
+  <script>
+  (() => {
+    const vids = [...document.querySelectorAll('.screen video')];
+    const steps = [...document.querySelectorAll('.step')];
+    const buttons = steps.map(s => s.querySelector('button'));
+    const bars = steps.map(s => s.querySelector('.bar i'));
+    let cur = 0;
+    function show(i) {
+      const prev = vids[cur];
+      cur = (i + vids.length) % vids.length;
+      const v = vids[cur];
+      v.preload = 'auto';
+      vids[(cur + 1) % vids.length].preload = 'auto';
+      v.currentTime = 0;
+      const p = v.play(); if (p) p.catch(() => {});
+      vids.forEach(x => x.classList.toggle('on', x === v));
+      steps.forEach((s, k) => {
+        s.classList.toggle('active', k === cur);
+        buttons[k].setAttribute('aria-current', k === cur ? 'true' : 'false');
+      });
+      bars.forEach(b => b.style.width = '0');
+      if (prev !== v) prev.pause();
+    }
+    vids.forEach((v, k) => {
+      v.addEventListener('ended', () => { if (k === cur) show(cur + 1); });
+      v.addEventListener('timeupdate', () => { if (k === cur && v.duration) bars[k].style.width = (100 * v.currentTime / v.duration) + '%'; });
+    });
+    buttons.forEach((button, k) => button.addEventListener('click', () => show(k)));
+    const io = new IntersectionObserver(es => es.forEach(e => {
+      const v = vids[cur];
+      if (e.isIntersecting) { const p = v.play(); if (p) p.catch(() => {}); } else v.pause();
+    }), { threshold: 0.25 });
+    io.observe(document.querySelector('.ipad'));
+  })();
+  </script>
 </body>
 </html>
