@@ -16,9 +16,9 @@
     overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
   }
-  /* The intro and the walkthrough share one column, so their text starts on the same left edge. */
-  .intro, .walkthrough { max-width: 1540px; margin: 0 auto; padding-left: 5vw; padding-right: 5vw; box-sizing: border-box; }
-  .intro { padding-top: 96px; padding-bottom: 48px; }
+  /* Same margins as the original page: text starts at 7vw, the iPad runs out to 4vw from the right.
+     The intro and the walkthrough share that left edge. */
+  .intro { padding: 96px 4vw 72px 7vw; }
   .intro h1 {
     max-width: 1120px;
     text-wrap: pretty;
@@ -29,7 +29,8 @@
     color: #8a90ad;
   }
   .intro h1 strong { color: #2a2f45; font-weight: 400; }
-  .walkthrough { display: grid; grid-template-columns: minmax(150px, 250px) minmax(0, 1fr); align-items: start; gap: clamp(24px, 4vw, 64px); padding-top: 18px; padding-bottom: 90px; }
+  .walkthrough { display: grid; grid-template-columns: minmax(160px, 260px) minmax(0, 1fr); align-items: start; gap: clamp(24px, 4vw, 64px); padding: 0 4vw 140px 7vw; }
+  .walkthrough .ipad { justify-self: end; width: 100%; max-width: 1040px; }
   .chapter { max-width: 250px; }
   .chapter h2 { font-size: clamp(23px, 2.5vw, 34px); line-height: 1; font-weight: 500; letter-spacing: -.04em; }
   .chapter p { margin-top: 10px; font-size: 15px; line-height: 1.55; color: #555c7b; }
@@ -46,8 +47,9 @@
   @media (max-width: 760px) {
     .steps { flex-direction: row; flex-wrap: wrap; gap: 2px 16px; margin-bottom: 10px; }
     .steps button { font-size: 17px; }
-    .intro { padding-top: 52px; padding-bottom: 28px; }
-    .walkthrough { grid-template-columns: 1fr; gap: 20px; padding-top: 12px; padding-bottom: 55px; }
+    .intro { padding: 56px 24px 32px; }
+    .walkthrough { grid-template-columns: 1fr; gap: 20px; padding: 0 24px 72px; }
+    .walkthrough .ipad { justify-self: center; max-width: 640px; }
     .chapter { grid-row: 1; max-width: 420px; }
   }
   @media (prefers-reduced-motion: reduce) { .chapter-copy, .chapter-copy .copy, .steps button { transition: none !important; } }
