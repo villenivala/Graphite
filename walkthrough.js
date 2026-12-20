@@ -1020,37 +1020,23 @@ const STEPS = [
 
 let jumpTo = null;
 // Every step's copy sits in the same grid cell, so the block is as tall as the longest
-// one and nothing below it moves; switching is a crossfade. The step list highlight is a
-// bar that slides to the active name.
+// one and nothing below it moves; switching is a crossfade.
 function buildStepUI() {
   caption.classList.add('stack');
   caption.innerHTML = STEPS.map(st => `<div class="copy"><h2>${st.title}</h2><p>${st.text}</p></div>`).join('');
   const nav = document.querySelector('.steps');
   if (!nav) return;
-  nav.innerHTML = STEPS.map(st => `<button type="button">${st.name}</button>`).join('') + '<span class="steps-bar" aria-hidden="true"></span>';
+  nav.innerHTML = STEPS.map(st => `<button type="button">${st.name}</button>`).join('');
   nav.querySelectorAll('button').forEach((b, k) => b.addEventListener('click', () => {
     if (k === captionChapter && jumpTo === null) return;
     showStep(k); jumpTo = k; abortAll();
   }));
-  addEventListener('resize', () => placeStepBar(false));
-  document.fonts && document.fonts.ready.then(() => placeStepBar(false));
-}
-function placeStepBar(animate = true) {
-  const nav = document.querySelector('.steps'), bar = nav && nav.querySelector('.steps-bar');
-  const btn = nav && nav.querySelectorAll('button')[captionChapter];
-  if (!bar || !btn) return;
-  if (!animate) bar.style.transition = 'none';
-  bar.style.width = btn.offsetWidth + 'px';
-  bar.style.transform = `translate(${btn.offsetLeft}px, ${btn.offsetTop + btn.offsetHeight - 3}px)`;
-  if (!animate) { bar.offsetWidth; bar.style.transition = ''; }
 }
 function showStep(i) {
-  const first = captionChapter === undefined;
   captionChapter = i;
   caption.querySelectorAll('.copy').forEach((c, k) => { c.classList.toggle('on', k === i); c.setAttribute('aria-hidden', k === i ? 'false' : 'true'); });
   const nav = document.querySelector('.steps');
   if (nav) nav.querySelectorAll('button').forEach((b, k) => { b.classList.toggle('on', k === i); b.setAttribute('aria-current', k === i ? 'step' : 'false'); });
-  placeStepBar(!first && !reduced);
 }
 const fadeTargets = () => [world, inkLayer.parentNode, overlay, layerList, inspBody];
 async function enterStep(i) {
