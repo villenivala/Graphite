@@ -328,3 +328,7 @@
 .crop-hud .done { height: 34px; padding: 0 15px; border-radius: 17px; background: #6a58f0; color: #fff; display: flex; align-items: center; font-size: 17px; }
 .crop-hud svg { width: 20px; height: 20px; }
 .touch.second { z-index: 20; }
+/* Panel buttons keep one-line labels; the row wraps instead of the text. */
+.s2ui .acts { flex-wrap: wrap; row-gap: 6px; }
+.s2ui .acts > span { flex: none; white-space: nowrap; }
+.s2ui .acts .lnk { padding: 0 10px; }
