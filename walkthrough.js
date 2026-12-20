@@ -1047,7 +1047,7 @@ function placeStepBar(animate = true) {
 function showStep(i) {
   const first = captionChapter === undefined;
   captionChapter = i;
-  caption.querySelectorAll('.copy').forEach((c, k) => c.classList.toggle('on', k === i));
+  caption.querySelectorAll('.copy').forEach((c, k) => { c.classList.toggle('on', k === i); c.setAttribute('aria-hidden', k === i ? 'false' : 'true'); });
   const nav = document.querySelector('.steps');
   if (nav) nav.querySelectorAll('button').forEach((b, k) => { b.classList.toggle('on', k === i); b.setAttribute('aria-current', k === i ? 'step' : 'false'); });
   placeStepBar(!first && !reduced);
