@@ -499,8 +499,8 @@ async function retype(n, str) {
   await tapEl(ui('done'), { after: () => { editing = null; editor.classList.remove('editing'); select(n); } });
   await wait(160);
 }
-async function deepSelect(n) {
-  await doubleTap(toScreen(n.ax + n.w / 2, n.ay + n.h / 2), () => select(n));
+async function deepSelect(n, yFraction = .5) {
+  await doubleTap(toScreen(n.ax + n.w / 2, n.ay + n.h * yFraction), () => select(n));
   await wait(160);
 }
 async function penShape(parent, points, name) {
@@ -768,37 +768,40 @@ async function build() {
   const wheel = await drawShape('ellipse', card, 40, 69, 20, 20);
   await setFill(wheel, C.ink);
   await duplicateAndMove(74, 0);
-  const name = await addText(card, 12, 106, 'Bay Cruiser', { preset: 'Body', weight: 'Bold' });
+  await addText(card, 12, 106, 'Bay Cruiser', { preset: 'Body', weight: 'Bold' });
   await addText(card, 12, 130, 'Hybrid · 5 seats', { preset: 'Label', color: C.muted });
-  const price = await addText(card, 12, 150, '$58 / day', { preset: 'Body', color: C.teal });
+  await addText(card, 12, 150, '$58 / day', { preset: 'Body', color: C.teal });
 
-  // Second card: duplicate, then change the copy and the car
-  await tapSelect(card);
+  await finishRoam(phone, card);
+  await tap({ x: 1040, y: 880 }, { after: () => select([]) });
+  window.__walkthrough.built = clock;
+  await wait(4500);
+}
+async function adaptListing(card, [title, price, body, backdrop, details = 'Hybrid · 5 seats']) {
+  const [titleLayer, detailLayer, priceLayer] = card.children.filter(c => c.kind === 'text');
+  const car = card.children.find(c => c.kind === 'vector');
+  const sky = card.children[0];
+  await retype(titleLayer, title);
+  if (detailLayer.text !== details) await retype(detailLayer, details);
+  await retype(priceLayer, price);
+  await deepSelect(car);
+  await setFill(car, body);
+  await deepSelect(sky, .2);
+  await setFill(sky, backdrop);
+}
+async function finishRoam(phone, firstCard) {
+  await tapSelect(firstCard);
   const [card2] = await duplicateAndMove(188, 0);
-  const twin = (parent, n) => parent.children[n.parent.children.indexOf(n)];
-  await retype(twin(card2, name), 'Coastline SUV');
-  await retype(twin(card2, price), '$74 / day');
-  await deepSelect(twin(card2, car));
-  await setFill(twin(card2, car), 'CE6C4E');
-  await deepSelect(twin(card2, sky));
-  await setFill(twin(card2, sky), 'F5D6BE');
+  await adaptListing(card2, CARS.coast);
 
-  // Second section: heading, then the whole row duplicated
   await addText(phone, 20, 552, 'Weekend escapes', { preset: 'Title' });
-  await selectBoth(card, card2);
+  await selectBoth(firstCard, card2);
   const [card3, card4] = await duplicateAndMove(0, 256);
-  for (const [c, title, body, backdrop] of [[card3, 'Vista Electric', '525F98', 'C5D8F1'], [card4, 'Trail Wagon', '8E6E44', 'EAE0BA']]) {
-    await retype(twin(c, name), title);
-    await deepSelect(twin(c, car));
-    await setFill(twin(c, car), body);
-    await deepSelect(twin(c, sky));
-    await setFill(twin(c, sky), backdrop);
-  }
+  await adaptListing(card3, CARS.vista);
+  await adaptListing(card4, CARS.trail);
 
-  // Tab bar
   const bar = await drawShape('rect', phone, 12, 796, 378, 60, { fill: C.white });
   await moreAction('Apply Card Style', () => { bar.radius = 24; bar.shadow = true; bar.apply(); });
-  await setFill(bar, C.white);
   const tab = await drawShape('rect', phone, 22, 807, 84, 38);
   await setRadius(tab, 16);
   await setFill(tab, C.mint);
@@ -810,11 +813,6 @@ async function build() {
     [last] = await duplicateAndMove(label === 'Trips' ? 92 : 88, 0);
     await retype(last, label);
   }
-
-  // Finished: deselect and hold
-  await tap({ x: 1040, y: 880 }, { after: () => select([]) });
-  window.__walkthrough.built = clock;
-  await wait(4500);
 }
 async function selectBoth(a, b) {
   await tapSelect(a);
@@ -897,14 +895,14 @@ function chip(parent, x, y, label, active) {
 }
 const CARS = {
   bay: ['Bay Cruiser', '$58 / day', C.teal, 'BEDCCC'], coast: ['Coastline SUV', '$74 / day', 'CE6C4E', 'F5D6BE'],
-  vista: ['Vista Electric', '$66 / day', '525F98', 'C5D8F1'], trail: ['Trail Wagon', '$85 / day', '8E6E44', 'EAE0BA'] };
-function card(parent, x, y, [title, price, body, backdrop]) {
+  vista: ['Vista Electric', '$66 / day', '525F98', 'C5D8F1', 'Electric · 5 seats'], trail: ['Trail Wagon', '$85 / day', '8E6E44', 'EAE0BA'] };
+function card(parent, x, y, [title, price, body, backdrop, details = 'Hybrid · 5 seats']) {
   const c = R('frame', parent, x, y, 174, 176, { fill: C.white, radius: 24, shadow: true });
   R('rect', c, 0, 0, 174, 96, { fill: backdrop });
   insert(new Node('vector', 'Car', 24, 44, 127, 34, { fill: body, points: [[0, 26], [10, 14], [30, 0], [84, 0], [102, 14], [124, 18], [127, 34], [0, 34]] }), c);
   R('rect', c, 60, 49, 50, 11, { fill: 'CFEEEE' });
   R('ellipse', c, 40, 69, 20, 20, { fill: C.ink }); R('ellipse', c, 114, 69, 20, 20, { fill: C.ink, name: 'Ellipse 1' });
-  T(c, 12, 106, title, 'Body', C.ink, 700); T(c, 12, 130, 'Hybrid · 5 seats', 'Label', C.muted); T(c, 12, 150, price, 'Body', C.teal);
+  T(c, 12, 106, title, 'Body', C.ink, 700); T(c, 12, 130, details, 'Label', C.muted); T(c, 12, 150, price, 'Body', C.teal);
   return c;
 }
 function roam({ header = 'full', search, chips, popular, cards = 0 } = {}) {
@@ -1046,22 +1044,19 @@ const STEPS = [
       await wait(300);
       await tap({ x: 1068, y: 900 }, { after: () => select([]) });
     } },
-  { name: 'Reuse', title: 'Duplicate and adapt', text: 'Duplicate a finished card, then change its copy and colors to fill out the screen.',
+  { name: 'Reuse', title: 'Duplicate and adapt', text: 'Duplicate and customize the listings, then build the tab bar to finish the screen.',
     setup() { sketchFrame(); roam({ search: true, chips: 'done', popular: true, cards: 1 }); setCamera(560, 60, 1); },
     async play() {
       const phone = screenFrame();
-      const first = phone.children[phone.children.length - 1];
-      await tapSelect(first);
-      const [copy] = await duplicateAndMove(188, 0);
-      const texts = copy.children.filter(c => c.kind === 'text');
-      await retype(texts[0], 'Coastline SUV');
-      await retype(texts[2], '$74 / day');
-      const car = copy.children.find(c => c.kind === 'vector'), sky = copy.children[0];
-      await deepSelect(car);
-      await setFill(car, 'CE6C4E');
-      await deepSelect(sky);
-      await setFill(sky, 'F5D6BE');
+      await finishRoam(phone, phone.children.at(-1));
       await tap({ x: 1040, y: 900 }, { after: () => select([]) });
+      const { x, y, s } = CAM;
+      await tween(650, t => {
+        setCamera(x + (650 - x) * t, y + (132 - y) * t, s + (.82 - s) * t);
+        renderOverlay();
+      });
+      window.__walkthrough.built = clock;
+      await wait(2800);
     } }
 ];
 
