@@ -1,13 +1,542 @@
-const editor = document.querySelector('.editor');
-const screen = document.querySelector('.screen');
-const drawing = document.querySelector('.drawing');
-const artboard = document.querySelector('.artboard');
-const layers = document.querySelector('.layer-list');
+// Scripted Graphite walkthrough: a blank canvas, a Pencil sketch of the Roam screen, then the
+// screen built layer by layer with the editor's own controls (tools, menus, inspector fields).
+// The editor chrome is laid out in iPad Pro 13" landscape points and uses glyphs captured from
+// the app, so it matches the native UI.
+(() => {
+const ASSET = 'walkthrough/';
+const editor = document.getElementById('editor');
+const screenEl = document.querySelector('.screen');
 const caption = document.querySelector('.chapter-copy');
-const playback = document.querySelector('.playback');
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const SPEED = 0.68;          // < 1 plays faster
+// Every glyph is a 2× capture from the app, so half its pixel size is its size in points.
+const SIZES = {};
+const img = (name, cls = '') => `<img class="${cls}" src="${ASSET}${name}.png" alt=""${SIZES[name] ? ` style="width:${SIZES[name] / 2}px"` : ''}>`;
+const ASSETS = ['status-right', 'draw-toolbar', 'shape-assist', 'mode-design-on', 'mode-design-off', 'mode-draw-on', 'mode-draw-off', 'undo-redo', 'ellipsis',
+  'tool-select-off', 'tool-frame-off', 'tool-rect', 'tool-ellipse', 'tool-pen', 'tool-text', 'panel-toggle', 'search-icon', 'ic-frame', 'ic-text', 'ic-rect',
+  'ic-ellipse', 'ic-path', 'align-row', 'link', 'component', 'eye', 'contrast', 'plus', 'minus', 'radius-ic', 'smoothing-ic', 'eye-white', 'float-dup',
+  'float-comp', 'float-more', 'float-radius', 'text-bar', 'done-check', 'typeset-ic', 'text-align-more'];
+const preload = Promise.all(ASSETS.map(name => new Promise(resolve => {
+  const i = new Image();
+  i.onload = () => { SIZES[name] = i.naturalWidth; resolve(); };
+  i.onerror = resolve;
+  i.src = `${ASSET}${name}.png`;
+})));
 
-const sketchLines = [
+// ---------------------------------------------------------------- clock (pauses off-screen)
+let clock = 0, lastFrame, visible = false;
+const timers = [], tweens = [];
+const wait = ms => new Promise(resolve => timers.push({ at: clock + ms * SPEED, resolve }));
+const ease = t => t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+const tween = (ms, fn, curve = ease) => new Promise(resolve => tweens.push({ start: clock, ms: ms * SPEED, fn, curve, resolve }));
+function frame(now) {
+  if (lastFrame !== undefined && visible && !document.hidden) {
+    clock += Math.min(now - lastFrame, 50);
+    for (let i = tweens.length - 1; i >= 0; i--) {
+      const t = tweens[i], p = Math.min(1, (clock - t.start) / t.ms);
+      t.fn(t.curve(p), p);
+      if (p >= 1) { tweens.splice(i, 1); t.resolve(); }
+    }
+    for (let i = timers.length - 1; i >= 0; i--) if (clock >= timers[i].at) timers.splice(i, 1)[0].resolve();
+  }
+  lastFrame = now;
+  requestAnimationFrame(frame);
+}
+new ResizeObserver(() => editor.style.setProperty('--editor-scale', screenEl.clientWidth / 1376)).observe(screenEl);
+new IntersectionObserver(([e]) => { visible = e.isIntersecting; }, { threshold: .1 }).observe(screenEl);
+
+// ---------------------------------------------------------------- chrome
+const CAM = { x: 300, y: 140, s: .78 };
+const buildChrome = () => { editor.innerHTML = `
+  <div class="canvas"><div class="world"></div><svg class="ink" viewBox="0 0 1376 1032"><g></g></svg><div class="overlay"></div></div>
+  <div class="status"><div><span>9.41</span><span>Sun 20. Dec</span></div>${img('status-right')}</div>
+  <div class="doc-title"><b>Roam</b><div class="page-pill">Page 1 <i class="chev"></i></div></div>
+  <div class="modes pill-surface"><span data-ui="design">${img('mode-design-off', 'design')}</span><span data-ui="draw">${img('mode-draw-on', 'draw')}</span></div>
+  <div class="viewport pill-surface">${img('undo-redo', 'undo')}<div class="zoom">78% <i class="chev"></i></div>${img('ellipsis', 'more')}</div>
+  ${img('shape-assist', 'shape-assist')}
+  ${img('draw-toolbar', 'draw-toolbar')}
+  <aside class="panel layers"><div class="panel-head"><b>Layers</b><span>Assets</span>${img('panel-toggle')}</div>
+    <div class="search">${img('search-icon')}Search layers</div>
+    <div class="page-row">Page<span>Page 1 <i class="chev"></i></span></div>
+    <div class="layer-list"></div></aside>
+  <aside class="panel inspector"><div class="panel-head"><b>Design</b>${img('panel-toggle')}</div><div class="insp-body"></div></aside>
+  <div class="tools pill-surface"></div>
+  ${img('text-bar', 'text-bar')}<span data-ui="done">${img('done-check', 'done-check')}</span>
+  <div class="touch"></div><div class="pencil"></div>`;
+  const $ = s => editor.querySelector(s);
+  world = $('.world'); inkLayer = $('.ink g'); overlay = $('.overlay'); layerList = $('.layer-list');
+  inspBody = $('.insp-body'); toolsEl = $('.tools'); touch = $('.touch'); pencil = $('.pencil');
+  world.style.transform = `translate(${CAM.x}px, ${CAM.y}px) scale(${CAM.s})`;
+  inkLayer.setAttribute('transform', `translate(${CAM.x} ${CAM.y}) scale(${CAM.s})`);
+};
+let world, inkLayer, overlay, layerList, inspBody, toolsEl, touch, pencil;
+
+// ---------------------------------------------------------------- document model
+const toScreen = (x, y) => ({ x: CAM.x + x * CAM.s, y: CAM.y + y * CAM.s });
+
+let roots, sel, multi, focus, editing, menu, tool, toolGroupOpen, counters, floatVisible;
+class Node {
+  constructor(kind, name, x, y, w, h, props = {}) {
+    Object.assign(this, { kind, name, x, y, w, h, children: [], parent: null, fill: null, stroke: null, radius: 0, shadow: false }, props);
+    this.el = document.createElement('div');
+    this.el.className = `node ${kind}`;
+    if (kind === 'vector') this.el.innerHTML = '<svg><polygon/></svg>';
+  }
+  get ax() { return this.x + (this.parent ? this.parent.ax : 0); }
+  get ay() { return this.y + (this.parent ? this.parent.ay : 0); }
+  apply() {
+    const s = this.el.style;
+    Object.assign(s, { left: this.x + 'px', top: this.y + 'px' });
+    if (this.kind === 'text') {
+      Object.assign(s, { fontSize: this.size + 'px', fontWeight: this.weight, color: '#' + this.fill, letterSpacing: this.tracking ? this.tracking * this.size / 100 + 'px' : '' });
+      this.el.textContent = this.text || '\u200b';
+      this.w = Math.round(this.el.offsetWidth); this.h = Math.round(this.el.offsetHeight);
+      return;
+    }
+    Object.assign(s, { width: this.w + 'px', height: this.h + 'px', background: this.kind === 'vector' ? '' : (this.fill ? '#' + this.fill : 'transparent'),
+      borderRadius: this.kind === 'ellipse' ? '50%' : this.radius + 'px', border: this.stroke && this.kind !== 'vector' ? `${this.strokeW || 1}px solid #${this.stroke}` : '',
+      boxShadow: this.shadow ? '0 8px 20px rgba(26,46,38,.16)' : '' });
+    if (this.kind === 'vector') {
+      const svg = this.el.firstChild, poly = svg.firstChild;
+      svg.setAttribute('width', this.w); svg.setAttribute('height', this.h);
+      poly.setAttribute('points', this.points.map(p => p.join(',')).join(' '));
+      poly.setAttribute('fill', this.fill ? '#' + this.fill : 'none');
+      poly.setAttribute('stroke', this.stroke ? '#' + this.stroke : 'none');
+      poly.setAttribute('stroke-width', this.stroke ? 2 : 0);
+    }
+  }
+}
+function insert(node, parent) {
+  node.parent = parent || null;
+  (parent ? parent.children : roots).push(node);
+  if (!node.ink) { (parent ? parent.el : world).append(node.el); node.apply(); }
+  return node;
+}
+function remove(node) {
+  const list = node.parent ? node.parent.children : roots;
+  list.splice(list.indexOf(node), 1);
+  node.el.remove();
+}
+function clone(node, parent = node.parent) {
+  const copy = new Node(node.kind, node.name, node.x, node.y, node.w, node.h,
+    { fill: node.fill, stroke: node.stroke, strokeW: node.strokeW, radius: node.radius, shadow: node.shadow, text: node.text,
+      size: node.size, weight: node.weight, tracking: node.tracking, points: node.points && node.points.map(p => [...p]), named: node.named });
+  insert(copy, parent);
+  node.children.forEach(child => clone(child, copy));
+  return copy;
+}
+const nextName = kind => `${{ frame: 'Frame', rect: 'Rectangle', ellipse: 'Ellipse', vector: 'Vector' }[kind]} ${counters[kind] = (counters[kind] || 0) + 1}`;
+const textNode = (str, x, y, parent) => insert(new Node('text', str, x, y, 0, 0, { text: str, size: 24, weight: 400, fill: '1A1A1F', tracking: 0 }), parent);
+
+// ---------------------------------------------------------------- rendering
+const ICON = { frame: 'ic-frame', rect: 'ic-rect', ellipse: 'ic-ellipse', vector: 'ic-path', text: 'ic-text' };
+const KIND_GLYPH = { frame: '#', rect: '▭', ellipse: '◯', vector: '⌇', text: 'Aa' };
+let layerScroll = 0;
+function renderLayers() {
+  const rows = [];
+  const walk = (list, depth) => [...list].reverse().forEach(n => {
+    rows.push({ n, depth });
+    if (n.kind === 'frame') walk(n.children, depth + 1);
+  });
+  walk(roots, 0);
+  layerList.innerHTML = rows.map(({ n, depth }, i) => {
+    const pad = 4 + depth * 16;
+    const guides = Array.from({ length: depth }, (_, d) => `<i class="guide" style="left:${4 + d * 16 + 9}px"></i>`).join('');
+    const label = n === focus?.rename ? `<span class="name rename">${focus.buf}</span>` : `<span class="name">${n.kind === 'text' ? n.text : n.name}</span>`;
+    const isSel = sel.includes(n);
+    return `<div class="layer-row${depth === 0 && n.kind === 'frame' ? ' top' : ''}${isSel ? ' sel' : ''}" data-row="${i}" style="padding-left:${pad}px">${guides}
+      <span class="tw">${n.kind === 'frame' ? '<i class="chev"></i>' : ''}</span><span class="ic">${img(ICON[n.kind])}</span>${label}${img('eye-white', 'eye')}</div>`;
+  }).join('');
+  layerList._rows = rows;
+  const selIndex = rows.findIndex(r => sel.includes(r.n));
+  const maxVisible = 21;
+  if (selIndex >= 0) {
+    if (selIndex - layerScroll > maxVisible - 3) layerScroll = selIndex - maxVisible + 3;
+    if (selIndex < layerScroll) layerScroll = Math.max(0, selIndex - 2);
+  } else layerScroll = 0;
+  layerList.style.transform = `translateY(${-layerScroll * 35}px)`;
+}
+const rowFor = n => layerList.querySelector(`[data-row="${layerList._rows.findIndex(r => r.n === n)}"]`);
+
+const hex = h => h ? h.toUpperCase() : '';
+function fld(key, content, cls = '') {
+  const f = focus && focus.key === key;
+  return `<div class="fld ${cls}${f ? ' focus' : ''}" data-key="${key}">${f ? `<span class="typed">${focus.buf}</span>` : content}</div>`;
+}
+const pair = (a, b) => `<div class="lbls"><div class="lbl">${a}</div><div class="lbl">${b}</div></div>`;
+const swatchField = (key, color, cls = 'wide') => fld(key, `<span class="sw" style="background:#${color}"></span>${hex(color)}<span class="pct">100%</span>`, cls);
+function geometry(n) {
+  const inFrame = !!n.parent;
+  return `<div class="sec first" style="border-top:1px solid #ececf0">
+    <div class="lbl">Alignment</div><div class="row align-row">${img('align-row')}</div>
+    <div class="lbl">Position</div><div class="row">${fld('x', `<span class="pre">X</span>${Math.round(n.x)}`)}${fld('y', `<span class="pre">Y</span>${Math.round(n.y)}`)}</div>
+    <div class="lbl">Size</div><div class="row">${fld('w', `<span class="pre">W</span>${Math.round(n.w)}`)}${fld('h', `<span class="pre">H</span>${Math.round(n.h)}`)}${img('link', 'side-ic')}</div>
+    ${inFrame ? `<div class="lbl">Constraints</div><div class="row">${fld('cx', 'Left<i class="chev"></i>', 'dd')}${fld('cy', 'Top<i class="chev"></i>', 'dd')}</div>` : ''}
+  </div>`;
+}
+function textSection(n) {
+  return `<div class="sec"><div class="sec-title">Text</div>
+    <div class="lbl">Typeface</div>
+    <div class="row">${fld('family', 'SF Pro<i class="chev"></i>', 'dd wide')}<span data-key="presets">${img('typeset-ic', 'typeset')}</span></div>
+    <div class="row">${fld('weight', `${{ 400: 'Regular', 600: 'Semibold', 700: 'Bold' }[n.weight]}<i class="chev"></i>`, 'dd')}${fld('size', `${n.size}`, '')}</div>
+    ${pair('Line height', 'Letter spacing')}
+    <div class="row">${fld('lh', '<span class="ph">Auto</span>')}${fld('ls', `<span class="pre">A</span>${n.tracking}%`)}</div>
+    <div class="row"><div class="text-align"><span><i></i></span><span><i></i></span><span><i></i></span><span><i></i></span></div></div>
+  </div>`;
+}
+function renderInspector() {
+  let html;
+  if (editing) {
+    html = `<div class="sec first"><div class="sec-title">Text color</div><div class="row">${swatchField('textColor', editing.fill, 'full')}</div></div>${textSection(editing)}`;
+  } else if (!sel.length) {
+    html = `<div class="sec first"><div class="sec-title">Page</div><div class="row">${swatchField('page', 'FFFFFF', 'full')}</div></div>
+      <div class="sec"><div class="sec-title">New path stroke</div><div class="row">${swatchField('pathStroke', '1F1F24', 'full')}</div>
+      <div class="lbl">Weight</div><div class="row">${fld('weightPt', '2 pt', 'wide')}</div></div>
+      <div class="sec collapsed">Export ${img('plus')}</div>`;
+  } else {
+    const n = sel[0];
+    const head = sel.length > 1
+      ? `<div class="sel-head"><span class="nm">${sel.length} layers</span></div>`
+      : `<div class="sel-head"><span class="k">${KIND_GLYPH[n.kind]}</span><span class="nm">${n.kind === 'text' ? n.text : n.name}</span><i class="chev"></i><span class="r">${n.kind === 'frame' ? img('component') : ''}${img('ellipsis')}</span></div>`;
+    const shape = n.kind !== 'text';
+    html = head + geometry(n);
+    if (n.kind === 'text') html += textSection(n);
+    html += `<div class="sec"><div class="sec-title">Appearance<span class="icons">${img('contrast')}${img('eye')}</span></div>
+      ${n.kind === 'rect' || n.kind === 'frame' ? `${pair('Radius', 'Smoothing')}<div class="row">${fld('radius', `${img('radius-ic', 'ri')}${n.radius}`)}${fld('smooth', '0%')}${img('smoothing-ic', 'side-ic')}</div>` : `<div class="lbl">Opacity</div><div class="row">${fld('opacity', '100%')}</div>`}</div>`;
+    if (n.kind === 'text') html += `<div class="sec"><div class="sec-title">Text color</div><div class="row">${swatchField('fill', n.fill, 'full')}</div></div>`;
+    else html += n.fill
+      ? `<div class="sec"><div class="sec-title">Fill <span data-key="addFill">${img('plus')}</span></div><div class="row">${swatchField('fill', n.fill)}<span data-key="removeFill">${img('minus', 'side-ic')}</span></div></div>`
+      : `<div class="sec collapsed">Fill <span data-key="addFill">${img('plus')}</span></div>`;
+    if (shape) html += n.stroke
+      ? `<div class="sec"><div class="sec-title">Stroke <span>${img('plus')}</span></div><div class="row">${swatchField('stroke', n.stroke)}<span data-key="removeStroke">${img('minus', 'side-ic')}</span></div></div>`
+      : `<div class="sec collapsed">Stroke <span data-key="addStroke">${img('plus')}</span></div>`;
+    html += n.shadow
+      ? `<div class="sec"><div class="sec-title">Effects ${img('plus')}</div><div class="row">${fld('fx', 'Drop shadow', 'wide')}</div></div>`
+      : `<div class="sec collapsed">Effects ${img('plus')}</div>`;
+    if (n.kind === 'frame') html += `<div class="sec collapsed">Auto layout ${img('plus')}</div><div class="sec collapsed">Layout grid ${img('plus')}</div>`;
+    html += `<div class="sec collapsed">Export ${img('plus')}</div>`;
+  }
+  inspBody.innerHTML = html;
+}
+function renderTools() {
+  const t = (name, file, on) => `<span class="tool${on ? ' on' : ''}" data-tool="${name}">${img(file)}</span>`;
+  const shapes = toolGroupOpen
+    ? `<span class="group">${t('rect', 'tool-rect', tool === 'rect')}${t('ellipse', 'tool-ellipse', tool === 'ellipse')}</span>`
+    : t('rect', 'tool-rect', tool === 'rect' || tool === 'ellipse');
+  toolsEl.innerHTML = t('select', 'tool-select-off', tool === 'select') + t('frame', 'tool-frame-off', tool === 'frame') + shapes
+    + t('pen', 'tool-pen', tool === 'pen') + t('text', 'tool-text', tool === 'text');
+}
+function renderOverlay(extra = '') {
+  let html = '';
+  roots.filter(n => n.kind === 'frame').forEach(f => {
+    const p = toScreen(f.ax, f.ay);
+    html += `<div class="frame-label" style="left:${p.x}px;top:${p.y - 18}px">${f.name}</div>`;
+  });
+  if (!editing) sel.forEach(n => {
+    const p = toScreen(n.ax, n.ay), w = n.w * CAM.s, h = n.h * CAM.s;
+    html += `<div class="sel-box" style="left:${p.x}px;top:${p.y}px;width:${w}px;height:${h}px"><i></i><i></i><i></i><i></i></div>`;
+    if (sel.length === 1) html += `<div class="size-badge" style="left:${p.x + w / 2}px;top:${p.y + h + 8}px">${Math.round(n.w)} × ${Math.round(n.h)}</div>`;
+  });
+  if (sel.length && floatVisible && !editing) {
+    const n = sel[0];
+    const x0 = Math.min(...sel.map(k => k.ax)), y0 = Math.min(...sel.map(k => k.ay));
+    const x1 = Math.max(...sel.map(k => k.ax + k.w)), y1 = Math.max(...sel.map(k => k.ay + k.h));
+    const p = toScreen(x0, y0), w = (x1 - x0) * CAM.s;
+    const above = p.y - 56 > 96;
+    const top = above ? p.y - 56 : p.y + (y1 - y0) * CAM.s + 34;
+    const radius = n.kind === 'rect' || n.kind === 'frame';
+    html += `<div class="float-bar pill-surface" style="left:${p.x + w / 2}px;top:${top}px">
+      <span class="swatch" style="background:${n.fill ? '#' + n.fill : '#fff'}"></span>
+      ${radius && sel.length === 1 ? `<span class="radius" data-ui="radius">${img('float-radius')}${n.radius}</span><span class="sep"></span>` : ''}
+      <span class="btn" data-ui="duplicate">${img('float-dup')}</span>${n.kind === 'frame' ? `<span class="btn">${img('float-comp')}</span>` : ''}
+      <span class="btn more" data-ui="more">${img('float-more')}</span></div>`;
+  }
+  if (editing) {
+    const p = toScreen(editing.ax, editing.ay);
+    const w = Math.max(editing.w, 4) * CAM.s, h = editing.h * CAM.s;
+    html += `<div class="edit-box" style="left:${p.x - 3}px;top:${p.y - 2}px;width:${w + 6}px;height:${h + 4}px"></div>
+      <div class="caret" style="left:${p.x + w}px;top:${p.y + 2}px;height:${h - 4}px"></div>`;
+  }
+  overlay.innerHTML = html + extra;
+}
+function renderAll() { renderLayers(); renderInspector(); renderTools(); renderOverlay(); }
+
+// ---------------------------------------------------------------- input indicators
+function center(el) {
+  const r = el.getBoundingClientRect(), e = editor.getBoundingClientRect(), k = e.width / 1376;
+  return { x: (r.left + r.width / 2 - e.left) / k, y: (r.top + r.height / 2 - e.top) / k };
+}
+const place = (el, p) => { el.style.left = p.x + 'px'; el.style.top = p.y + 'px'; };
+async function tap(p, { long = false, after } = {}) {
+  place(touch, p);
+  touch.classList.add('down');
+  await wait(70);
+  touch.classList.add('press');
+  await wait(long ? 560 : 90);
+  touch.classList.remove('press');
+  after && after();
+  await wait(60);
+  touch.classList.remove('down');
+  await wait(100);
+}
+const tapEl = (el, opts) => tap(center(el), opts);
+const ui = key => editor.querySelector(`[data-ui="${key}"]`);
+const fieldEl = key => inspBody.querySelector(`[data-key="${key}"]`);
+async function doubleTap(p, after) {
+  place(touch, p);
+  for (let i = 0; i < 2; i++) {
+    touch.classList.add('down', 'press'); await wait(80);
+    touch.classList.remove('press'); await wait(70);
+  }
+  after && after();
+  touch.classList.remove('down'); await wait(160);
+}
+async function drag(a, b, ms, onMove) {
+  place(touch, a);
+  touch.classList.add('down', 'press');
+  await wait(110);
+  await tween(ms, t => {
+    const p = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+    place(touch, p);
+    onMove(t, p);
+  });
+  await wait(90);
+  touch.classList.remove('press', 'down');
+  await wait(120);
+}
+async function typeInto(str, onChange, start = '') {
+  let buf = start;
+  for (const ch of str) {
+    buf += ch;
+    onChange(buf);
+    await wait(34 + (ch === ' ' ? 24 : 0));
+  }
+  await wait(140);
+}
+
+// ---------------------------------------------------------------- menus
+function openMenu(items, { left, top, bottom, origin }) {
+  const m = document.createElement('div');
+  m.className = 'menu';
+  m.style.left = left + 'px';
+  if (top !== undefined) m.style.top = top + 'px';
+  if (bottom !== undefined) m.style.bottom = (1032 - bottom) + 'px';
+  m.style.setProperty('--origin', origin || '50% 100%');
+  m.innerHTML = items.map(it => it === '-' ? '<div class="div"></div>'
+    : `<div class="mi${it.danger ? ' danger' : ''}" data-mi="${it.label}"><span>${it.label}</span>${it.sub ? '<i class="chev"></i>' : ''}</div>`).join('');
+  editor.append(m);
+  return m;
+}
+async function pickMenu(m, label, close = true) {
+  await wait(300);
+  const row = m.querySelector(`[data-mi="${label}"]`);
+  await tapEl(row, { after: () => row.classList.add('active') });
+  if (close) { await wait(120); m.remove(); }
+}
+function closeMenus() { editor.querySelectorAll('.menu').forEach(m => m.remove()); }
+
+// ---------------------------------------------------------------- editor actions
+function select(nodes, { float = true } = {}) {
+  sel = nodes ? [].concat(nodes) : [];
+  floatVisible = float;
+  focus = null;
+  renderAll();
+}
+async function chooseTool(name) {
+  if (name === 'ellipse') {
+    if (!toolGroupOpen) await chooseTool('rect');
+    await wait(140);
+    await tapEl(toolsEl.querySelector('[data-tool="ellipse"]'), { after: () => { tool = 'ellipse'; renderTools(); } });
+    return;
+  }
+  await tapEl(toolsEl.querySelector(`[data-tool="${name}"]`), { after: () => {
+    tool = name; toolGroupOpen = name === 'rect'; sel = []; renderAll();
+  } });
+  await wait(120);
+}
+function resetTool() { tool = 'select'; toolGroupOpen = false; renderTools(); }
+async function field(key, value, applyValue) {
+  const el = fieldEl(key);
+  await tapEl(el, { after: () => { focus = { key, buf: '' }; renderInspector(); } });
+  await typeInto(String(value), buf => { focus.buf = buf; renderInspector(); });
+  focus = null;
+  applyValue(value);
+  renderAll();
+  await wait(160);
+}
+const setFill = (n, h) => field(n.kind === 'text' && !editing ? 'fill' : 'fill', h, () => { n.fill = h; n.apply(); });
+async function drawShape(kind, parent, x, y, w, h, props = {}) {
+  await chooseTool(kind);
+  const a = toScreen(parent.ax + x, parent.ay + y);
+  const b = toScreen(parent.ax + x + w, parent.ay + y + h);
+  const n = insert(new Node(kind, nextName(kind), x, y, 1, 1, { fill: 'D9D9D9', ...props }), parent);
+  sel = [n]; floatVisible = false;
+  renderLayers(); renderInspector();
+  await drag(a, b, 420 + Math.min(420, (w + h) * .6), t => {
+    n.w = Math.max(1, Math.round(w * t)); n.h = Math.max(1, Math.round(h * t)); n.apply();
+    renderOverlay(); renderInspector();
+  });
+  resetTool();
+  select(n);
+  await wait(200);
+  return n;
+}
+async function addText(parent, x, y, str, { preset, color, weight } = {}) {
+  await chooseTool('text');
+  const n = textNode('', x, y, parent);
+  await tap(toScreen(parent.ax + x + 4, parent.ay + y + 12), { after: () => {
+    editing = n; sel = []; editor.classList.add('editing'); renderAll();
+  } });
+  await typeInto(str, buf => { n.text = buf; n.name = buf; n.apply(); renderOverlay(); renderLayers(); });
+  if (preset) await applyPreset(n, preset);
+  if (weight) await applyWeight(n, weight);
+  if (color) await field('textColor', color, () => { n.fill = color; n.apply(); });
+  await tapEl(ui('done'), { after: () => {
+    editing = null; editor.classList.remove('editing'); resetTool(); select(n);
+  } });
+  await wait(220);
+  return n;
+}
+const PRESETS = { Display: [34, 700, -2], Title: [24, 600, -1], Body: [16, 400, 0], Label: [13, 600, 1] };
+async function applyPreset(n, name) {
+  const icon = fieldEl('presets');
+  let m;
+  await tapEl(icon, { after: () => {
+    const c = center(icon);
+    m = openMenu(Object.keys(PRESETS).map(label => ({ label })), { left: c.x - 190, top: c.y + 22, origin: '90% 0' });
+  } });
+  await pickMenu(m, name);
+  [n.size, n.weight, n.tracking] = PRESETS[name];
+  n.apply(); renderAll();
+  await wait(160);
+}
+async function applyWeight(n, weight) {
+  const el = fieldEl('weight');
+  let m;
+  await tapEl(el, { after: () => {
+    const c = center(el);
+    m = openMenu(['Regular', 'Medium', 'Semibold', 'Bold'].map(label => ({ label })), { left: c.x - 50, top: c.y + 22, origin: '30% 0' });
+  } });
+  await pickMenu(m, weight);
+  n.weight = { Regular: 400, Medium: 500, Semibold: 600, Bold: 700 }[weight];
+  n.apply(); renderAll();
+  await wait(140);
+}
+async function setRadius(n, value) {
+  const el = ui('radius');
+  let m;
+  await tapEl(el, { after: () => {
+    const c = center(el);
+    m = openMenu([0, 4, 8, 12, 16, 24, 32, 48].map(v => ({ label: String(v) })), { left: c.x - 30, top: c.y + 26, origin: '20% 0' });
+    m.style.minWidth = '110px';
+  } });
+  await pickMenu(m, String(value));
+  n.radius = value; n.apply(); renderAll();
+  await wait(160);
+}
+async function moreAction(label, apply) {
+  const el = ui('more');
+  let m;
+  await tapEl(el, { after: () => {
+    const c = center(el);
+    m = openMenu([{ label: 'Apply Card Style' }, { label: 'Add auto layout (⇧A)' }, { label: 'Select multiple (or hold ⇧)' }, '-', { label: 'Delete (⌫)', danger: true }],
+      { left: c.x - 40, top: c.y + 26, origin: '10% 0' });
+  } });
+  await pickMenu(m, label);
+  apply(); renderAll();
+  await wait(220);
+}
+async function duplicateAndMove(dx, dy) {
+  const originals = [...sel];
+  let copies;
+  await tapEl(ui('duplicate'), { after: () => { copies = originals.map(n => clone(n)); select(copies); } });
+  await wait(200);
+  const n = copies[0];
+  const start = toScreen(n.ax + n.w / 2, n.ay + n.h / 2);
+  const ox = copies.map(c => [c.x, c.y]);
+  floatVisible = false;
+  await drag(start, { x: start.x + dx * CAM.s, y: start.y + dy * CAM.s }, 520, t => {
+    copies.forEach((c, i) => { c.x = Math.round(ox[i][0] + dx * t); c.y = Math.round(ox[i][1] + dy * t); c.apply(); });
+    renderOverlay(); renderInspector();
+  });
+  select(copies);
+  await wait(200);
+  return copies;
+}
+async function retype(n, str) {
+  await doubleTap(toScreen(n.ax + n.w / 2, n.ay + n.h / 2), () => {
+    editing = n; sel = []; editor.classList.add('editing'); renderAll();
+  });
+  await typeInto(str, buf => { n.text = buf; n.name = buf; n.apply(); renderOverlay(); renderLayers(); });
+  await tapEl(ui('done'), { after: () => { editing = null; editor.classList.remove('editing'); select(n); } });
+  await wait(160);
+}
+async function deepSelect(n) {
+  await doubleTap(toScreen(n.ax + n.w / 2, n.ay + n.h / 2), () => select(n));
+  await wait(160);
+}
+async function penShape(parent, points, name) {
+  await chooseTool('pen');
+  const pts = [];
+  const draft = () => {
+    const sp = pts.map(p => toScreen(parent.ax + p[0], parent.ay + p[1]));
+    return `<svg class="pen-line"><polyline points="${sp.map(p => `${p.x},${p.y}`).join(' ')}" fill="none" stroke="#6a58f0" stroke-width="1.5"/></svg>`
+      + sp.map(p => `<i class="pen-dot" style="left:${p.x}px;top:${p.y}px"></i>`).join('');
+  };
+  for (const p of [...points, points[0]]) {
+    await tap(toScreen(parent.ax + p[0], parent.ay + p[1]), { after: () => { pts.push(p); renderOverlay(draft()); } });
+    await wait(30);
+  }
+  const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+  const x = Math.min(...xs), y = Math.min(...ys);
+  const n = insert(new Node('vector', name || nextName('vector'), x, y, Math.max(...xs) - x, Math.max(...ys) - y,
+    { stroke: '1F1F24', points: points.map(p => [p[0] - x, p[1] - y]) }), parent);
+  resetTool();
+  select(n);
+  await wait(220);
+  return n;
+}
+async function addFillTo(n, color) {
+  await tapEl(fieldEl('addFill'), { after: () => { n.fill = 'D9D9D9'; n.apply(); renderAll(); } });
+  await wait(120);
+  await field('fill', color, () => { n.fill = color; n.apply(); });
+}
+async function removeStroke(n) {
+  await tapEl(fieldEl('removeStroke'), { after: () => { n.stroke = null; n.apply(); renderAll(); } });
+  await wait(140);
+}
+async function tapSelect(n) {
+  await tap(toScreen(n.ax + n.w / 2, n.ay + n.h / 2), { after: () => select(n) });
+  await wait(140);
+}
+
+// ---------------------------------------------------------------- chapter caption
+const CHAPTERS = {
+  draw: ['Sketch', 'Rough out the search, filters, and listings with Pencil.'],
+  design: ['Build', 'Switch to Design and build the screen layer by layer with frames, shapes, and text.']
+};
+let captionTimer, captionChapter;
+function showChapter(mode) {
+  editor.dataset.mode = mode;
+  const chapter = CHAPTERS[mode];
+  if (captionChapter === mode) return;
+  const replace = () => {
+    caption.querySelector('h2').textContent = chapter[0];
+    caption.querySelector('p').textContent = chapter[1];
+    caption.classList.remove('is-changing');
+  };
+  clearTimeout(captionTimer);
+  if (!captionChapter || reduced) replace();
+  else { caption.classList.add('is-changing'); captionTimer = setTimeout(replace, 220); }
+  captionChapter = mode;
+}
+function setModeImages(mode) {
+  ui('design').innerHTML = img(mode === 'design' ? 'mode-design-on' : 'mode-design-off', 'design');
+  ui('draw').innerHTML = img(mode === 'draw' ? 'mode-draw-on' : 'mode-draw-off', 'draw');
+}
+
+// ---------------------------------------------------------------- the sketch
+const SKETCH = [
   'M27 8 Q9 12 10 39 L11 839 Q11 863 33 864 L374 862 Q392 861 393 839 L391 33 Q390 10 371 9 Z',
   'M24 50 q18 -10 32 0 q17 -10 35 0 M260 48 q55 -9 114 -1',
   'M23 92 q62 -7 166 -1 M23 114 q74 -5 134 0',
@@ -21,160 +550,185 @@ const sketchLines = [
   'M208 595 l173 0 l0 145 l-173 0 Z M208 682 l173 0 M223 701 l101 0 M223 721 l64 0',
   'M32 790 Q17 793 17 813 L17 827 Q18 846 41 847 L360 847 Q385 845 386 827 L384 811 Q382 790 361 791 Z M66 821 l17 0 M147 821 l18 0 M237 821 l18 0 M326 821 l18 0'
 ];
+async function sketch() {
+  await wait(700);
+  for (const d of SKETCH) {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', d);
+    path.setAttribute('vector-effect', 'non-scaling-stroke');
+    inkLayer.append(path);
+    const length = path.getTotalLength();
+    path.style.strokeDasharray = `${length} ${length}`;
+    path.style.strokeDashoffset = length;
+    pencil.classList.add('down');
+    await tween(Math.min(900, 260 + length * .32), t => {
+      path.style.strokeDashoffset = length * (1 - t);
+      const pt = path.getPointAtLength(length * t);
+      place(pencil, toScreen(pt.x, pt.y));
+    }, t => t);
+    pencil.classList.remove('down');
+    insert(new Node('vector', `Pencil ${roots.length + 1}`, 0, 0, 0, 0, { ink: true }), null);
+    await wait(170);
+  }
+  await wait(900);
+}
 
-const svgNS = 'http://www.w3.org/2000/svg';
-const strokes = sketchLines.map((shape, index) => {
-  const path = document.createElementNS(svgNS, 'path');
-  path.setAttribute('d', shape);
-  drawing.append(path);
-  const length = path.getTotalLength();
-  path.style.strokeDasharray = length;
-  return { path, length, start: 300 + index * 480 };
+// ---------------------------------------------------------------- the build
+const C = { teal: '0D6150', mint: 'DCEFE0', ink: '172E28', muted: '4F6359', cream: 'FCFBF6', white: 'FFFFFF' };
+async function build() {
+  // Design mode
+  await tapEl(ui('design'), { after: () => { setModeImages('design'); showChapter('design'); renderAll(); } });
+  await wait(650);
+
+  // Phone frame from the device presets
+  let m1, m2;
+  await tapEl(toolsEl.querySelector('[data-tool="frame"]'), { long: true, after: () => {
+    m1 = openMenu(['Phone', 'Tablet', 'Desktop', 'Watch', 'Social & print', 'Presentation'].map(label => ({ label, sub: true })), { left: 504, bottom: 1000 });
+  } });
+  await pickMenu(m1, 'Phone', false);
+  m2 = openMenu(['iPhone 16 (393×852)', 'iPhone 16 Pro (402×874)', 'iPhone 16 Pro Max (440×956)', 'iPhone 16 Plus (430×932)', 'iPhone SE (375×667)']
+    .map(label => ({ label })), { left: 729, bottom: 940, origin: '0 80%' });
+  await pickMenu(m2, 'iPhone 16 Pro (402×874)', false);
+  closeMenus();
+  const phone = insert(new Node('frame', 'iPhone 16 Pro', 520, 0, 402, 874, { fill: C.white }), null);
+  select(phone);
+  await wait(450);
+
+  // Rename it Roam and give it the warm background
+  await doubleTap(center(rowFor(phone)), () => { focus = { rename: phone, buf: '' }; renderLayers(); });
+  await typeInto('Roam', buf => { focus.buf = buf; renderLayers(); });
+  phone.name = 'Roam'; focus = null; renderAll();
+  await wait(150);
+  await setFill(phone, C.cream);
+
+  // Header
+  await addText(phone, 20, 30, 'roam.', { preset: 'Title', color: C.teal });
+  await addText(phone, 20, 76, 'Find your next ride', { preset: 'Display' });
+  await addText(phone, 20, 124, 'Local cars for whatever’s next.', { preset: 'Body', color: C.muted });
+
+  // Search field
+  const search = await drawShape('rect', phone, 20, 162, 362, 54);
+  await setRadius(search, 16);
+  await setFill(search, C.white);
+  await tapEl(fieldEl('addStroke'), { after: () => { search.stroke = 'DDE5DD'; search.apply(); renderAll(); } });
+  await wait(140);
+  await addText(phone, 36, 179, 'Where are you headed?', { preset: 'Body', color: C.muted });
+  const go = await drawShape('rect', phone, 290, 169, 84, 40);
+  await setRadius(go, 12);
+  await setFill(go, C.teal);
+  await addText(phone, 305, 180, 'Search', { preset: 'Label', color: C.white });
+
+  // Filter chips: style two, then duplicate the second along the row
+  const all = await drawShape('rect', phone, 20, 232, 84, 36);
+  await setRadius(all, 16);
+  await setFill(all, C.teal);
+  await addText(phone, 33, 242, 'All cars', { preset: 'Label', color: C.white });
+  const airport = await drawShape('rect', phone, 112, 232, 88, 36);
+  await setRadius(airport, 16);
+  await setFill(airport, C.mint);
+  const airportLabel = await addText(phone, 126, 242, 'Airport', { preset: 'Label', color: C.teal });
+  await selectBoth(airport, airportLabel);
+  const [chip3, label3] = await duplicateAndMove(96, 0);
+  await retype(label3, 'Monthly');
+  await selectBoth(chip3, label3);
+  const [, label4] = await duplicateAndMove(96, 0);
+  await retype(label4, 'Electric');
+
+  // First listing card, from scratch
+  await addText(phone, 20, 296, 'Popular near you', { preset: 'Title' });
+  const card = await drawShape('frame', phone, 20, 340, 174, 176, { fill: C.white });
+  await moreAction('Apply Card Style', () => { card.radius = 24; card.shadow = true; card.apply(); });
+  const sky = await drawShape('rect', card, 0, 0, 174, 96);
+  await setFill(sky, 'BEDCCC');
+  const car = await penShape(card, [[24, 70], [34, 58], [54, 44], [108, 44], [126, 58], [148, 62], [151, 78], [24, 78]], 'Car');
+  await addFillTo(car, C.teal);
+  await removeStroke(car);
+  const glass = await drawShape('rect', card, 60, 49, 50, 11);
+  await setFill(glass, 'CFEEEE');
+  const wheel = await drawShape('ellipse', card, 40, 69, 20, 20);
+  await setFill(wheel, C.ink);
+  await duplicateAndMove(74, 0);
+  const name = await addText(card, 12, 106, 'Bay Cruiser', { preset: 'Body', weight: 'Bold' });
+  await addText(card, 12, 130, 'Hybrid · 5 seats', { preset: 'Label', color: C.muted });
+  const price = await addText(card, 12, 150, '$58 / day', { preset: 'Body', color: C.teal });
+
+  // Second card: duplicate, then change the copy and the car
+  await tapSelect(card);
+  const [card2] = await duplicateAndMove(188, 0);
+  const twin = (parent, n) => parent.children[n.parent.children.indexOf(n)];
+  await retype(twin(card2, name), 'Coastline SUV');
+  await retype(twin(card2, price), '$74 / day');
+  await deepSelect(twin(card2, car));
+  await setFill(twin(card2, car), 'CE6C4E');
+  await deepSelect(twin(card2, sky));
+  await setFill(twin(card2, sky), 'F5D6BE');
+
+  // Second section: heading, then the whole row duplicated
+  await addText(phone, 20, 552, 'Weekend escapes', { preset: 'Title' });
+  await selectBoth(card, card2);
+  const [card3, card4] = await duplicateAndMove(0, 256);
+  for (const [c, title, body, backdrop] of [[card3, 'Vista Electric', '525F98', 'C5D8F1'], [card4, 'Trail Wagon', '8E6E44', 'EAE0BA']]) {
+    await retype(twin(c, name), title);
+    await deepSelect(twin(c, car));
+    await setFill(twin(c, car), body);
+    await deepSelect(twin(c, sky));
+    await setFill(twin(c, sky), backdrop);
+  }
+
+  // Tab bar
+  const bar = await drawShape('rect', phone, 12, 796, 378, 60, { fill: C.white });
+  await moreAction('Apply Card Style', () => { bar.radius = 24; bar.shadow = true; bar.apply(); });
+  await setFill(bar, C.white);
+  const tab = await drawShape('rect', phone, 22, 807, 84, 38);
+  await setRadius(tab, 16);
+  await setFill(tab, C.mint);
+  await addText(phone, 37, 818, 'Explore', { preset: 'Label', color: C.teal });
+  const saved = await addText(phone, 132, 818, 'Saved', { preset: 'Label', color: C.muted });
+  let last = saved;
+  for (const label of ['Trips', 'Profile']) {
+    await tapSelect(last);
+    [last] = await duplicateAndMove(label === 'Trips' ? 92 : 88, 0);
+    await retype(last, label);
+  }
+
+  // Finished: deselect and hold
+  await tap({ x: 1040, y: 880 }, { after: () => select([]) });
+  window.__walkthrough.built = clock;
+  await wait(4500);
+}
+async function selectBoth(a, b) {
+  await tapSelect(a);
+  await moreAction('Select multiple (or hold ⇧)', () => {});
+  await tap(toScreen(b.ax + b.w / 2, b.ay + b.h / 2), { after: () => select([a, b]) });
+  await wait(160);
+}
+
+// ---------------------------------------------------------------- loop
+function reset() {
+  roots = []; sel = []; multi = false; focus = null; editing = null; tool = 'select'; toolGroupOpen = false;
+  counters = {}; floatVisible = false; layerScroll = 0;
+  world.innerHTML = ''; inkLayer.innerHTML = ''; closeMenus();
+  editor.classList.remove('editing');
+  setModeImages('draw');
+  showChapter('draw');
+  renderAll();
+}
+async function run() {
+  for (;;) {
+    reset();
+    await sketch();
+    window.__walkthrough.sketched = clock;
+    await build();
+    await tween(500, t => { editor.style.opacity = 1 - t; });
+    reset();
+    await tween(400, t => { editor.style.opacity = t; });
+  }
+}
+preload.then(() => {
+  buildChrome();
+  reset();
+  requestAnimationFrame(frame);
+  run();
 });
-const pencil = document.createElementNS(svgNS, 'circle');
-pencil.setAttribute('r', '5');
-pencil.setAttribute('fill', '#5a3fe0');
-pencil.setAttribute('stroke', 'none');
-drawing.append(pencil);
-
-function carArt(tint, sky, tall) {
-  const roof = tall ? 36 : 45;
-  return `<svg viewBox="0 0 174 94" aria-hidden="true">
-    <rect width="174" height="94" fill="${sky}"/>
-    <circle cx="135" cy="23" r="13" fill="#ffffff91"/>
-    <path d="M0 60 51 27 96 59 139 42 174 60V94H0Z" fill="#597d6e4d"/>
-    <path d="M0 72h174v22H0Z" fill="#203d3530"/>
-    <path d="M25 66 37 60 55 ${roof}H107L126 57 145 62 150 75H26Z" fill="${tint}"/>
-    <path d="M48 59 59 ${roof + 4}H103L118 59Z" fill="#cfeeee"/>
-    <circle cx="52" cy="76" r="8.5" fill="#172e28"/><circle cx="124" cy="76" r="8.5" fill="#172e28"/>
-    <circle cx="52" cy="76" r="3.5" fill="white"/><circle cx="124" cy="76" r="3.5" fill="white"/>
-  </svg>`;
-}
-
-function listing(name, detail, price, rating, tint, sky, tall) {
-  return `${carArt(tint, sky, tall)}<div class="listing-copy"><h4>${name}</h4>
-    <p>${detail}<span>★ ${rating}</span></p><strong>${price} / day</strong></div>`;
-}
-
-const pieces = [
-  [9200, 'brand', 'Brand & location', 'roam. <span class="location">SAN FRANCISCO</span>'],
-  [9650, 'headline', 'Headline', '<h4>Find your next ride</h4>'],
-  [10150, 'intro-line', 'Subtitle', 'Local cars for whatever’s next.'],
-  [10800, 'search', 'Search', 'Where are you headed? <strong>Search</strong>'],
-  [11650, 'filters', 'Filter chips', '<span>All cars</span><span>Airport</span><span>Monthly</span><span>Electric</span>'],
-  [12600, 'listing-heading', 'Popular near you', '<h4>Popular near you</h4><p>Available this week</p>'],
-  [13550, 'listing', 'Bay Cruiser', listing('Bay Cruiser', 'Hybrid · 5 seats', '$58', '4.9', '#0d6150', '#bedccc', false)],
-  [15450, 'listing right', 'Coastline SUV', listing('Coastline SUV', 'AWD · 5 seats', '$74', '4.8', '#ce6c4e', '#f5d6be', true)],
-  [16500, 'listing-heading weekend', 'Weekend escapes', '<h4>Weekend escapes</h4><p>Room for the long way home</p>'],
-  [17400, 'listing weekend', 'Vista Electric', listing('Vista Electric', 'Electric · 5 seats', '$66', '5.0', '#525f98', '#c5d8f1', false)],
-  [18600, 'listing weekend right', 'Trail Wagon', listing('Trail Wagon', 'AWD · 7 seats', '$85', '4.9', '#8e6e44', '#eae0ba', true)],
-  [19700, 'tabs', 'Bottom navigation', '<span>Explore</span><span>Saved</span><span>Trips</span><span>Profile</span>']
-].map(([time, style, name, content]) => {
-  const item = document.createElement('div');
-  item.className = `piece ${style}`;
-  item.innerHTML = content;
-  artboard.append(item);
-  const details = style === 'listing' ? [...item.querySelectorAll('.listing-copy > *')] : [];
-  return { time, style, name, item, details };
-});
-
-const chapters = {
-  sketch: ['Sketch', 'Rough out the search, filters, and listings with Pencil.'],
-  build: ['Build', 'Turn the sketch into editable layers, from the first search field to the finished listings.']
-};
-const buildStart = 7600;
-const buildEnd = 24700;
-let elapsed = reducedMotion.matches ? buildEnd - 1 : 0;
-let lastFrame;
-let lastChapter;
-let lastLayerCount = -1;
-let captionTimer;
-let paused = reducedMotion.matches;
-let visible = false;
-
-new ResizeObserver(() => {
-  editor.style.setProperty('--editor-scale', screen.clientWidth / 1024);
-}).observe(screen);
-
-new IntersectionObserver(([entry]) => {
-  visible = entry.isIntersecting;
-}, { threshold: .12 }).observe(screen);
-
-function showChapter(chapter) {
-  if (chapter === lastChapter) return;
-  editor.dataset.chapter = chapter;
-  const [title, description] = chapters[chapter];
-  const replace = () => {
-    caption.querySelector('h2').textContent = title;
-    caption.querySelector('p').textContent = description;
-    caption.classList.remove('is-changing');
-  };
-  clearTimeout(captionTimer);
-  if (!lastChapter || reducedMotion.matches) replace();
-  else {
-    caption.classList.add('is-changing');
-    captionTimer = setTimeout(replace, 220);
-  }
-  lastChapter = chapter;
-}
-
-function render(time) {
-  const build = time >= buildStart;
-  showChapter(build ? 'build' : 'sketch');
-  editor.classList.toggle('is-finished', time >= 20500);
-  let pencilPosition;
-  for (const { path, length, start } of strokes) {
-    const progress = Math.max(0, Math.min(1, (time - start) / 420));
-    path.style.strokeDashoffset = length * (1 - progress);
-    if (progress > 0 && progress < 1) pencilPosition = path.getPointAtLength(length * progress);
-  }
-  pencil.style.visibility = pencilPosition ? 'visible' : 'hidden';
-  if (pencilPosition) {
-    pencil.setAttribute('cx', pencilPosition.x);
-    pencil.setAttribute('cy', pencilPosition.y);
-  }
-  artboard.classList.toggle('is-live', time >= 8550);
-
-  const shown = [];
-  for (const { time: start, item, name, style, details } of pieces) {
-    const progress = Math.max(0, Math.min(1, (time - start) / 375));
-    item.style.opacity = progress;
-    const distance = style.includes('right') ? -(1 - progress) * 55 : 0;
-    item.style.transform = `translate(${distance}px, ${(1 - progress) * 9}px)`;
-    details.forEach((detail, index) => {
-      detail.style.opacity = Math.max(0, Math.min(1, (time - start - 300 - index * 200) / 200));
-    });
-    if (progress > 0) shown.push(name);
-  }
-  if (shown.length !== lastLayerCount) {
-    layers.replaceChildren(...['#  Roam screen', ...shown.reverse()].map(name => {
-      const row = document.createElement('div');
-      row.textContent = name;
-      return row;
-    }));
-    lastLayerCount = shown.length;
-  }
-}
-
-function tick(now) {
-  if (lastFrame !== undefined && visible && !paused && !document.hidden) {
-    elapsed = (elapsed + Math.min(now - lastFrame, 50)) % buildEnd;
-    render(elapsed);
-  }
-  lastFrame = now;
-  requestAnimationFrame(tick);
-}
-
-function updateButton() {
-  playback.textContent = paused ? 'Play walkthrough' : 'Pause walkthrough';
-}
-
-playback.addEventListener('click', () => {
-  if (paused && elapsed >= buildEnd - 1) elapsed = 0;
-  paused = !paused;
-  updateButton();
-});
-
-render(elapsed);
-updateButton();
-requestAnimationFrame(tick);
+window.__walkthrough = { get clock() { return clock; }, get roots() { return roots; }, built: 0, sketched: 0 };
+})();

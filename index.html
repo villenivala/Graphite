@@ -26,13 +26,12 @@
     color: #8a90ad;
   }
   .intro h1 strong { color: #2a2f45; font-weight: 400; }
-  .walkthrough { display: grid; grid-template-columns: minmax(150px, 250px) minmax(0, 1fr); align-items: center; gap: clamp(24px, 4vw, 64px); max-width: 1540px; margin: auto; padding: 18px 5vw 90px; }
+  .walkthrough { display: grid; grid-template-columns: minmax(150px, 250px) minmax(0, 1fr); align-items: start; gap: clamp(24px, 4vw, 64px); max-width: 1540px; margin: auto; padding: 18px 5vw 90px; }
   .chapter { max-width: 250px; }
-  .chapter h2 { font-size: clamp(23px, 2.5vw, 34px); font-weight: 500; letter-spacing: -.04em; }
+  .chapter h2 { font-size: clamp(23px, 2.5vw, 34px); line-height: 1; font-weight: 500; letter-spacing: -.04em; }
   .chapter p { margin-top: 10px; font-size: 15px; line-height: 1.55; color: #555c7b; }
   .chapter-copy { transition: opacity .22s ease; }
   .chapter-copy.is-changing { opacity: 0; }
-  .chapter button { border: 0; background: none; padding: 0; margin-top: 18px; color: #454798; font: inherit; font-size: 13px; text-decoration: underline; text-underline-offset: .24em; cursor: pointer; }
   @media (max-width: 760px) {
     .intro { padding: 52px 6vw 28px; }
     .walkthrough { grid-template-columns: 1fr; gap: 20px; padding: 12px 5vw 55px; }
@@ -53,27 +52,9 @@
         <h2>Sketch</h2>
         <p>Rough out the search, filters, and listings with Pencil.</p>
       </div>
-      <button type="button" class="playback">Pause walkthrough</button>
     </div>
     <div class="ipad">
-      <div class="screen" aria-hidden="true">
-        <div class="editor" data-chapter="sketch">
-          <div class="top">
-            <div class="filename">Roam <span>Page 1</span></div>
-            <div class="modes"><span class="design-mode">↖ Design</span><span class="draw-mode">✎ Draw</span></div>
-            <div class="viewport-controls">↶ &nbsp; ↷ &nbsp; 94% &nbsp; •••</div>
-          </div>
-          <div class="desk">
-            <svg class="drawing" viewBox="0 0 402 874" fill="none" stroke="#424c54" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"></svg>
-            <div class="artboard"></div>
-          </div>
-          <aside class="layers"><h3>Layers</h3><div class="panel-row">Page 1</div><div class="layer-list"></div></aside>
-          <aside class="inspector"><h3>Design</h3><div class="panel-row">Position</div><div class="fields"><span>X&nbsp; 0</span><span>Y&nbsp; 0</span></div><div class="panel-row">Size</div><div class="fields"><span>W&nbsp; 402</span><span>H&nbsp; 874</span></div><div class="panel-row">Appearance</div><div class="fields"><span>Radius</span><span>Opacity</span></div><div class="panel-row">Fill</div><div class="fields"><span>◻ FCFBF6</span><span>100%</span></div></aside>
-          <div class="tools sketch-tools"><span>✎</span><span>▰</span><span>◇</span><span class="swatch"></span><span class="swatch mint"></span></div>
-          <div class="tools design-tools"><span>↖</span><span>#</span><span>▢</span><span>◇</span><span>Aa</span></div>
-          <div class="home-bar"></div>
-        </div>
-      </div>
+      <div class="screen" aria-hidden="true"><div class="editor" id="editor"></div></div>
     </div>
   </section>
   <script src="walkthrough.js" defer></script>
