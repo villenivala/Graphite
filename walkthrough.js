@@ -15,7 +15,7 @@ const img = (name, cls = '') => `<img class="${cls}" src="${ASSET}${name}.png" a
 const ASSETS = ['status-right', 'draw-toolbar', 'shape-assist', 'mode-design-on', 'mode-design-off', 'mode-draw-on', 'mode-draw-off', 'undo-redo', 'ellipsis',
   'tool-select-off', 'tool-frame-off', 'tool-rect', 'tool-ellipse', 'tool-pen', 'tool-text', 'panel-toggle', 'search-icon', 'ic-frame', 'ic-text', 'ic-rect',
   'ic-ellipse', 'ic-path', 'align-row', 'link', 'component', 'eye', 'contrast', 'plus', 'minus', 'radius-ic', 'smoothing-ic', 'eye-white', 'float-dup',
-  'float-comp', 'float-more', 'float-radius', 'text-bar', 'done-check', 'typeset-ic', 'text-align-more'];
+  'float-comp', 'float-more', 'float-radius', 'text-bar-icons', 'done-check', 'typeset-ic', 'text-align-more'];
 const preload = Promise.all(ASSETS.map(name => new Promise(resolve => {
   const i = new Image();
   i.onload = () => { SIZES[name] = i.naturalWidth; resolve(); };
@@ -61,7 +61,7 @@ const buildChrome = () => { editor.innerHTML = `
     <div class="layer-list"></div></aside>
   <aside class="panel inspector"><div class="panel-head"><b>Design</b>${img('panel-toggle')}</div><div class="insp-body"></div></aside>
   <div class="tools pill-surface"></div>
-  ${img('text-bar', 'text-bar')}<span data-ui="done">${img('done-check', 'done-check')}</span>
+  <div class="text-bar">${img('text-bar-icons')}</div><span data-ui="done">${img('done-check', 'done-check')}</span>
   <div class="touch"></div><div class="pencil"></div>`;
   const $ = s => editor.querySelector(s);
   world = $('.world'); inkLayer = $('.ink g'); overlay = $('.overlay'); layerList = $('.layer-list');

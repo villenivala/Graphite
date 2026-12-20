@@ -152,7 +152,8 @@
 .tool.on { background: #1c1c1e; }
 .tool.on img { filter: invert(1); mix-blend-mode: screen; }
 .group { display: flex; border-radius: 23px; background: #f0f0f3; }
-.text-bar { position: absolute; left: 544px; top: 928px; z-index: 7; display: none; }
+.text-bar { position: absolute; left: 558px; top: 963.5px; width: 261px; height: 43px; border-radius: 22px; background: linear-gradient(#fafafa, #f1f1f1); box-shadow: 0 6px 18px rgba(0,0,0,.1), 0 0 0 .5px rgba(0,0,0,.06); z-index: 7; display: none; }
+.text-bar img { position: absolute; left: 4px; top: 2.5px; }
 .done-check { position: absolute; left: 1311px; top: 915px; z-index: 7; display: none; border-radius: 50%; }
 .editor .text-bar, .editor .done-check { display: none; }
 .editor.editing .text-bar, .editor.editing .done-check { display: block; }
