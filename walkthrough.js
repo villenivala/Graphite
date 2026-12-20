@@ -1019,36 +1019,52 @@ const STEPS = [
 ];
 
 let jumpTo = null;
-function showStep(i) {
-  const step = STEPS[i];
+// Every step's copy sits in the same grid cell, so the block is as tall as the longest
+// one and nothing below it moves; switching is a crossfade. The step list highlight is a
+// bar that slides to the active name.
+function buildStepUI() {
+  caption.classList.add('stack');
+  caption.innerHTML = STEPS.map(st => `<div class="copy"><h2>${st.title}</h2><p>${st.text}</p></div>`).join('');
   const nav = document.querySelector('.steps');
-  if (nav) nav.querySelectorAll('button').forEach((b, k) => b.classList.toggle('on', k === i));
-  const replace = () => {
-    caption.querySelector('h2').textContent = step.title;
-    caption.querySelector('p').textContent = step.text;
-    caption.classList.remove('is-changing');
-  };
-  clearTimeout(captionTimer);
-  if (captionChapter === undefined || reduced) replace();
-  else { caption.classList.add('is-changing'); captionTimer = setTimeout(replace, 220); }
+  if (!nav) return;
+  nav.innerHTML = STEPS.map(st => `<button type="button">${st.name}</button>`).join('') + '<span class="steps-bar" aria-hidden="true"></span>';
+  nav.querySelectorAll('button').forEach((b, k) => b.addEventListener('click', () => {
+    if (k === captionChapter && jumpTo === null) return;
+    showStep(k); jumpTo = k; abortAll();
+  }));
+  addEventListener('resize', () => placeStepBar(false));
+  document.fonts && document.fonts.ready.then(() => placeStepBar(false));
+}
+function placeStepBar(animate = true) {
+  const nav = document.querySelector('.steps'), bar = nav && nav.querySelector('.steps-bar');
+  const btn = nav && nav.querySelectorAll('button')[captionChapter];
+  if (!bar || !btn) return;
+  if (!animate) bar.style.transition = 'none';
+  bar.style.width = btn.offsetWidth + 'px';
+  bar.style.transform = `translate(${btn.offsetLeft}px, ${btn.offsetTop + btn.offsetHeight - 3}px)`;
+  if (!animate) { bar.offsetWidth; bar.style.transition = ''; }
+}
+function showStep(i) {
+  const first = captionChapter === undefined;
   captionChapter = i;
+  caption.querySelectorAll('.copy').forEach((c, k) => c.classList.toggle('on', k === i));
+  const nav = document.querySelector('.steps');
+  if (nav) nav.querySelectorAll('button').forEach((b, k) => { b.classList.toggle('on', k === i); b.setAttribute('aria-current', k === i ? 'step' : 'false'); });
+  placeStepBar(!first && !reduced);
 }
 const fadeTargets = () => [world, inkLayer.parentNode, overlay, layerList, inspBody];
 async function enterStep(i) {
+  if (captionChapter !== i) showStep(i);
   await tween(240, t => fadeTargets().forEach(el => { el.style.opacity = 1 - t; }));
   reset();
   editor.dataset.mode = 'design'; setModeImages('design');
   STEPS[i].setup();
   renderAll();
-  showStep(i);
   await tween(300, t => fadeTargets().forEach(el => { el.style.opacity = t; }));
 }
 async function runSteps() {
-  const nav = document.querySelector('.steps');
-  if (nav) {
-    nav.innerHTML = STEPS.map(st => `<button type="button">${st.name}</button>`).join('');
-    nav.querySelectorAll('button').forEach((b, k) => b.addEventListener('click', () => { jumpTo = k; abortAll(); }));
-  }
+  buildStepUI();
+  showStep(0);
   let i = 0;
   for (;;) {
     try {
