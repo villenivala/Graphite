@@ -34,25 +34,19 @@
   .chapter { max-width: 250px; }
   .chapter h2 { font-size: clamp(23px, 2.5vw, 34px); line-height: 1; font-weight: 500; letter-spacing: -.04em; }
   .chapter p { margin-top: 10px; font-size: 15px; line-height: 1.55; color: #555c7b; }
-  .chapter-copy { transition: opacity .22s ease; }
-  .chapter-copy.is-changing { opacity: 0; }
-  .chapter-copy.stack { display: grid; }
-  .chapter-copy.stack p { margin-top: 0; }
-  .chapter-copy.stack .copy { grid-area: 1 / 1; opacity: 0; transform: translateY(6px); transition: opacity .35s ease, transform .45s cubic-bezier(.2,.7,.2,1); pointer-events: none; }
-  .chapter-copy.stack .copy.on { opacity: 1; transform: none; transition-delay: .12s; pointer-events: auto; }
-  .steps { position: relative; margin: -6px 0 18px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+  .steps { position: relative; margin: -6px 0 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
   .steps button { border: 0; background: none; padding: 5px 0; font: inherit; font-size: 19px; font-weight: 500; letter-spacing: -.01em; color: #9aa0bb; cursor: pointer; transition: color .3s ease; }
   .steps button.on { color: #2a2f45; }
   .steps button:hover { color: #454798; }
   @media (max-width: 760px) {
-    .steps { flex-direction: row; flex-wrap: wrap; gap: 2px 16px; margin-bottom: 10px; }
+    .steps { flex-direction: row; flex-wrap: wrap; gap: 2px 16px; margin-bottom: 4px; }
     .steps button { font-size: 17px; }
     .intro { padding: 56px 24px 32px; }
     .walkthrough { grid-template-columns: 1fr; gap: 20px; padding: 0 24px 72px; }
     .walkthrough .ipad { justify-self: center; max-width: 640px; }
     .chapter { grid-row: 1; max-width: 420px; }
   }
-  @media (prefers-reduced-motion: reduce) { .chapter-copy, .chapter-copy .copy, .steps button { transition: none !important; } }
+  @media (prefers-reduced-motion: reduce) { .steps button { transition: none !important; } }
 </style>
 <link rel="stylesheet" href="walkthrough.css">
 </head>
@@ -64,9 +58,6 @@
   <section class="walkthrough" aria-label="Graphite design walkthrough">
     <div class="chapter">
       <nav class="steps" aria-label="Showcase steps"></nav>
-      <div class="chapter-copy">
-        <p>Rough out the search, filters, and listings with Pencil.</p>
-      </div>
     </div>
     <div class="ipad">
       <div class="screen" aria-hidden="true"><div class="editor" id="editor" data-flow="steps"></div></div>

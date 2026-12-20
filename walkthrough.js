@@ -613,7 +613,7 @@ function humanStroke(d, seed, rough = 1) {
     const off = a1 * Math.sin(s / l1 + p1) + a2 * Math.sin(s / l2 + p2);
     out.push({ x: pts[i][0] + nx * off, y: pts[i][1] + ny * off, s, nx, ny });
   }
-  const total = s, vmax = 2.7 + rand() * .6;   // world units per ms at full speed
+  const total = s, vmax = (2.7 + rand() * .6) * .75 * (.85 + rand() * .3);   // world units per ms at full speed
   let time = 0;
   out.forEach((q, i) => {
     let turn = 0;
@@ -621,7 +621,8 @@ function humanStroke(d, seed, rough = 1) {
       const a = Math.atan2(q.y - out[i - 1].y, q.x - out[i - 1].x), b = Math.atan2(out[i + 1].y - q.y, out[i + 1].x - q.x);
       turn = Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a)));
     }
-    const v = vmax * Math.min(1, .3 + q.s / 22) * Math.min(1, .35 + (total - q.s) / 30) / (1 + 4 * turn);
+    const rhythm = 1 + .16 * Math.sin(q.s / 23 + p2) + .08 * Math.sin(q.s / 7.5 + p1);   // the hand never moves at one speed
+    const v = vmax * rhythm * Math.min(1, .3 + q.s / 22) * Math.min(1, .35 + (total - q.s) / 30) / (1 + 4 * turn);
     if (i) time += (q.s - out[i - 1].s) / v;
     q.t = time;
     const taper = Math.min(1, .35 + q.s / 14) * Math.min(1, .25 + (total - q.s) / 18);
@@ -931,9 +932,16 @@ function drawInk(d, seed, rough) {
   const path = inkStroke(inkLayer);
   return { stroke, path };
 }
+let penTip = null;
 async function penStroke(d, seed, { rough = 1, hold = 0 } = {}) {
   const { stroke: { pts, duration }, path } = drawInk(d, seed, rough);
-  place(pencil, toScreen(pts[0].x, pts[0].y));
+  const start = toScreen(pts[0].x, pts[0].y);
+  if (penTip && pencil.classList.contains('hover')) {
+    // Lift, drift to the next start along a small arc, settle, then touch down.
+    const from = penTip, gap = Math.hypot(start.x - from.x, start.y - from.y);
+    await tween(Math.min(520, 140 + gap * .6), t => place(pencil, { x: from.x + (start.x - from.x) * t, y: from.y + (start.y - from.y) * t - Math.sin(t * Math.PI) * Math.min(22, gap * .1) }));
+    await wait(40 + (seed * 53 % 7) * 15);
+  } else place(pencil, start);
   pencil.classList.remove('hover'); pencil.classList.add('down');
   let i = 0;
   await tween(duration, (_, p) => {
@@ -944,6 +952,7 @@ async function penStroke(d, seed, { rough = 1, hold = 0 } = {}) {
   }, t => t);
   if (hold) await wait(hold);
   pencil.classList.add('hover');
+  penTip = toScreen(pts[pts.length - 1].x, pts[pts.length - 1].y);
   insert(new Node('vector', `Pencil ${roots.length + 1}`, 0, 0, 0, 0, { ink: true }), null);
   return path;
 }
@@ -967,7 +976,8 @@ const STEPS = [
     setup() { editor.dataset.mode = 'draw'; setModeImages('draw'); setCamera(531, 140, .78); },
     async play() {
       let seed = 1;
-      const strokes = async groups => { for (const group of groups) { for (const d of group.match(/M[^M]*/g)) { await penStroke(d.trim(), seed++); await wait(70 + (seed % 5) * 35); } await wait(120); } };
+      const beat = random(seed * 31 + 7);
+      const strokes = async groups => { for (const group of groups) { for (const d of group.match(/M[^M]*/g)) { await penStroke(d.trim(), seed++); await wait(60 + beat() * 180); } await wait(180 + beat() * 420); } };
       await strokes(SKETCH.slice(0, 6));
       // The first card outline is drawn rough and held, so Shape Assist snaps it clean.
       const [rough, ...cardRest] = SKETCH[6].match(/M[^M]*/g).map(d => d.trim());
@@ -1059,8 +1069,8 @@ let jumpTo = null;
 // Every step's copy sits in the same grid cell, so the block is as tall as the longest
 // one and nothing below it moves; switching is a crossfade.
 function buildStepUI() {
-  caption.classList.add('stack');
-  caption.innerHTML = STEPS.map(st => `<div class="copy"><p>${st.text}</p></div>`).join('');
+  if (caption) caption.classList.add('stack');
+  if (caption) caption.innerHTML = STEPS.map(st => `<div class="copy"><p>${st.text}</p></div>`).join('');
   const nav = document.querySelector('.steps');
   if (!nav) return;
   nav.innerHTML = STEPS.map(st => `<button type="button">${st.name}</button>`).join('');
@@ -1071,7 +1081,7 @@ function buildStepUI() {
 }
 function showStep(i) {
   captionChapter = i;
-  caption.querySelectorAll('.copy').forEach((c, k) => { c.classList.toggle('on', k === i); c.setAttribute('aria-hidden', k === i ? 'false' : 'true'); });
+  if (caption) caption.querySelectorAll('.copy').forEach((c, k) => { c.classList.toggle('on', k === i); c.setAttribute('aria-hidden', k === i ? 'false' : 'true'); });
   const nav = document.querySelector('.steps');
   if (nav) nav.querySelectorAll('button').forEach((b, k) => { b.classList.toggle('on', k === i); b.setAttribute('aria-current', k === i ? 'step' : 'false'); });
 }
