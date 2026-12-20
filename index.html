@@ -34,6 +34,7 @@
   .section { padding: 40px 4vw 140px 7vw; }
   .head { display: grid; grid-template-columns: 1fr 2fr; gap: 40px; margin-bottom: 48px; padding-right: 7vw; }
   .head h2 { font-size: clamp(28px, 3.4vw, 46px); font-weight: 300; letter-spacing: -0.035em; grid-column: 1; }
+  .playlist-link { grid-column: 2; grid-row: 1; align-self: end; justify-self: end; color: #4a3ab2; text-underline-offset: .2em; }
   .head .label { grid-column: 1; margin-bottom: 14px; }
   .stage { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 560px); gap: 6vw; align-items: center; padding-right: 3vw; }
   .steps { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; max-width: 360px; }
@@ -82,6 +83,7 @@
     .intro { padding-top: 56px; padding-bottom: 40px; }
     .section { padding: 16px 16px 80px 24px; }
     .head { padding-left: 0; }
+    .playlist-link { grid-column: 1; grid-row: 2; justify-self: start; }
     .ipad { border-radius: 22px; padding: 10px; }
     .stage { grid-template-columns: 1fr; gap: 28px; padding-right: 8px; }
     .steps { max-width: none; order: 2; }
@@ -97,26 +99,45 @@
 
   <section class="section">
     <div class="head">
-      <h2>From sketch to screen.</h2>
+      <h2>Design Rental Explorer.</h2>
+      <a class="playlist-link" href="?demo=original">Watch the original demos</a>
     </div>
     <div class="stage">
       <ol class="steps" aria-label="What the demo shows">
-        <li class="step active" data-i="0"><span class="mono num">01 · Sketch</span><h3>Rough it out with Pencil</h3><p>Draw a quick wireframe of a phone screen. Shape Assist turns a wobbly circle into a clean one.</p><span class="bar"><i></i></span><button aria-label="Play part 1: Sketch" aria-current="true"></button></li>
-        <li class="step" data-i="1"><span class="mono num">02 · Build</span><h3>Build with editable layers</h3><p>Add a column grid, draw a card inside the phone frame and refine its size and styling in the inspector.</p><span class="bar"><i></i></span><button aria-label="Play part 2: Build"></button></li>
-        <li class="step" data-i="2"><span class="mono num">03 · Ship</span><h3>Add type and export</h3><p>Set the headline, then export the finished screen as a PNG, ready to share.</p><span class="bar"><i></i></span><button aria-label="Play part 3: Ship"></button></li>
+        <li class="step active" data-i="0"><span class="mono num">01 · Build</span><h3>Build out the listings</h3><p>Duplicate an editable car card, place it in the second column, then round the corners and add a soft shadow.</p><span class="bar"><i></i></span><button aria-label="Play part 1: Build" aria-current="true"></button></li>
+        <li class="step" data-i="1"><span class="mono num">02 · Finish</span><h3>Refine and export</h3><p>Give the section heading a type preset, then export the finished rental screen as a PNG.</p><span class="bar"><i></i></span><button aria-label="Play part 2: Finish"></button></li>
       </ol>
       <div class="ipad">
         <div class="screen">
-          <video class="on" src="clip1-sketch.mp4" poster="clip1-sketch.jpg" muted playsinline preload="auto" aria-label="Demo part 1: sketching a phone screen with Apple Pencil"></video>
-          <video src="clip2-build.mp4" poster="clip2-build.jpg" muted playsinline preload="auto" aria-label="Demo part 2: building the screen as real layers"></video>
-          <video src="clip3-ship.mp4" poster="clip3-ship.jpg" muted playsinline preload="auto" aria-label="Demo part 3: adding text and exporting"></video>
+          <video class="on" src="rental-build.mp4" poster="rental-build.jpg" muted playsinline preload="auto" aria-label="Duplicate and style a listing in Rental Explorer"></video>
+          <video src="rental-finish.mp4" poster="rental-finish.jpg" muted playsinline preload="auto" aria-label="Refine typography and export the finished Rental Explorer screen"></video>
           <div class="home-bar"></div>
         </div>
       </div>
     </div>
   </section>
+  <template id="original-steps">
+        <li class="step active" data-i="0"><span class="mono num">01 · Sketch</span><h3>Rough it out with Pencil</h3><p>Draw a quick wireframe of a phone screen. Shape Assist turns a wobbly circle into a clean one.</p><span class="bar"><i></i></span><button aria-label="Play part 1: Sketch" aria-current="true"></button></li>
+        <li class="step" data-i="1"><span class="mono num">02 · Build</span><h3>Build with editable layers</h3><p>Add a column grid, draw a card inside the phone frame and refine its size and styling in the inspector.</p><span class="bar"><i></i></span><button aria-label="Play part 2: Build"></button></li>
+        <li class="step" data-i="2"><span class="mono num">03 · Ship</span><h3>Add type and export</h3><p>Set the headline, then export the finished screen as a PNG, ready to share.</p><span class="bar"><i></i></span><button aria-label="Play part 3: Ship"></button></li>
+      </template>
+  <template id="original-videos">
+          <video class="on" src="clip1-sketch.mp4" poster="clip1-sketch.jpg" muted playsinline preload="auto" aria-label="Demo part 1: sketching a phone screen with Apple Pencil"></video>
+          <video src="clip2-build.mp4" poster="clip2-build.jpg" muted playsinline preload="auto" aria-label="Demo part 2: building the screen as real layers"></video>
+          <video src="clip3-ship.mp4" poster="clip3-ship.jpg" muted playsinline preload="auto" aria-label="Demo part 3: adding text and exporting"></video>
+  </template>
   <script>
   (() => {
+    if (new URLSearchParams(location.search).get('demo') === 'original') {
+      document.querySelector('.head h2').textContent = 'From sketch to screen.';
+      const link = document.querySelector('.playlist-link');
+      link.href = '?';
+      link.textContent = 'Watch Rental Explorer';
+      document.querySelector('.steps').replaceChildren(document.querySelector('#original-steps').content.cloneNode(true));
+      const screen = document.querySelector('.screen');
+      screen.querySelectorAll('video').forEach(video => video.remove());
+      screen.prepend(document.querySelector('#original-videos').content.cloneNode(true));
+    }
     const vids = [...document.querySelectorAll('.screen video')];
     const steps = [...document.querySelectorAll('.step')];
     const buttons = steps.map(s => s.querySelector('button'));
