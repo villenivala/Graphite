@@ -171,3 +171,39 @@
 }
 
 .sec-title img { mix-blend-mode: multiply; }
+
+/* Auto layout inspector section (stepped showcase) */
+.fld .hug { margin-left: auto; display: flex; align-items: center; gap: 3px; font-size: 12px; color: #8e8e93; }
+.fld .hug .chev { width: 6px; height: 6px; border-width: 1.4px; }
+.fld.half { width: 119px; }
+.fld.auto { justify-content: center; margin-top: 8px; }
+.sec.al .sec-title img { mix-blend-mode: multiply; }
+.flows { gap: 4px; }
+.flow { width: 80px; height: 34px; border-radius: 10px; overflow: hidden; display: block; }
+.flow:first-child:not(.on) img { filter: invert(1) brightness(1.05); }
+.flow.on:not(:first-child) img { filter: invert(1) brightness(.95); }
+.al-grid { align-items: flex-start; gap: 8px; }
+.al-grid > div { width: 119px; }
+.pad { width: 119px; height: 101px; border-radius: 10px; background: #f0f0f3; display: grid; grid-template-columns: repeat(3, 1fr); place-items: center; }
+.pad i { width: 5px; height: 5px; border-radius: 50%; background: #b9b9be; }
+.pad i.on { width: 20px; height: 5px; border-radius: 3px; background: #6a58f0; }
+.pad.h i.on { width: 5px; height: 18px; }
+.fld img.ri.rot { transform: rotate(90deg); }
+.pad-title { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }
+.pad-title img { mix-blend-mode: multiply; }
+
+/* Long-press object menu */
+.menu.ctx { width: 284px; padding: 4px 0; border-radius: 18px; font-size: 17px; }
+.menu.ctx .mi { height: 45px; margin: 0; border-radius: 0; padding: 0 16px; }
+.menu.ctx .mi.active { background: #e6e6eb; }
+.menu.ctx .mi.off { color: #c4c4c8; }
+.menu.ctx kbd { font: inherit; font-size: 15px; color: #8e8e93; }
+.menu.ctx .mi.off kbd { color: #d4d4d8; }
+.menu.ctx .div { margin: 3px 0; height: 6px; background: #ececf0; }
+
+/* Shape Assist snap */
+.ink path { transition: fill .35s ease; }
+.ink path.snap { fill: #6a58f0; }
+
+.insp-clip { position: absolute; top: 58px; left: 0; right: 0; bottom: 0; overflow: hidden; }
+.layer-clip { position: absolute; top: 141px; left: 0; right: 0; bottom: 0; overflow: hidden; }

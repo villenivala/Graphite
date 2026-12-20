@@ -7,12 +7,13 @@ const ASSET = 'walkthrough/';
 const editor = document.getElementById('editor');
 const screenEl = document.querySelector('.screen');
 const caption = document.querySelector('.chapter-copy');
+const STEPPED = editor.dataset.flow === 'steps';
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SPEED = 0.68;          // < 1 plays faster
 // Every glyph is a 2× capture from the app, so half its pixel size is its size in points.
 const SIZES = {};
 const img = (name, cls = '') => `<img class="${cls}" src="${ASSET}${name}.png" alt=""${SIZES[name] ? ` style="width:${SIZES[name] / 2}px"` : ''}>`;
-const ASSETS = ['status-right', 'draw-toolbar', 'shape-assist', 'mode-design-on', 'mode-design-off', 'mode-draw-on', 'mode-draw-off', 'undo-redo', 'ellipsis',
+const ASSETS = ['flow-down-on', 'flow-right', 'flow-wrap', 'gap-ic', 'padding-ic', 'status-right', 'draw-toolbar', 'shape-assist', 'mode-design-on', 'mode-design-off', 'mode-draw-on', 'mode-draw-off', 'undo-redo', 'ellipsis',
   'tool-select-off', 'tool-frame-off', 'tool-rect', 'tool-ellipse', 'tool-pen', 'tool-text', 'panel-toggle', 'search-icon', 'ic-frame', 'ic-text', 'ic-rect',
   'ic-ellipse', 'ic-path', 'align-row', 'link', 'component', 'eye', 'contrast', 'plus', 'minus', 'radius-ic', 'smoothing-ic', 'eye-white', 'float-dup',
   'float-comp', 'float-more', 'float-radius', 'text-bar', 'done-check', 'typeset-ic', 'text-align-more'];
@@ -26,9 +27,12 @@ const preload = Promise.all(ASSETS.map(name => new Promise(resolve => {
 // ---------------------------------------------------------------- clock (pauses off-screen)
 let clock = 0, lastFrame, visible = false;
 const timers = [], tweens = [];
-const wait = ms => new Promise(resolve => timers.push({ at: clock + ms * SPEED, resolve }));
+class Abort extends Error {}
+const wait = ms => new Promise((resolve, reject) => timers.push({ at: clock + ms * SPEED, resolve, reject }));
 const ease = t => t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
-const tween = (ms, fn, curve = ease) => new Promise(resolve => tweens.push({ start: clock, ms: ms * SPEED, fn, curve, resolve }));
+const tween = (ms, fn, curve = ease) => new Promise((resolve, reject) => tweens.push({ start: clock, ms: ms * SPEED, fn, curve, resolve, reject }));
+// Cancels every pending wait and tween; the running script unwinds with an Abort.
+function abortAll() { const e = new Abort(); timers.splice(0).forEach(t => t.reject(e)); tweens.splice(0).forEach(t => t.reject(e)); }
 function frame(now) {
   if (lastFrame !== undefined && visible && !document.hidden) {
     clock += Math.min(now - lastFrame, 50);
@@ -58,8 +62,8 @@ const buildChrome = () => { editor.innerHTML = `
   <aside class="panel layers"><div class="panel-head"><b>Layers</b><span>Assets</span>${img('panel-toggle')}</div>
     <div class="search">${img('search-icon')}Search layers</div>
     <div class="page-row">Page<span>Page 1 <i class="chev"></i></span></div>
-    <div class="layer-list"></div></aside>
-  <aside class="panel inspector"><div class="panel-head"><b>Design</b>${img('panel-toggle')}</div><div class="insp-body"></div></aside>
+    <div class="layer-clip"><div class="layer-list"></div></div></aside>
+  <aside class="panel inspector"><div class="panel-head"><b>Design</b>${img('panel-toggle')}</div><div class="insp-clip"><div class="insp-body"></div></div></aside>
   <div class="tools pill-surface"></div>
   ${img('text-bar', 'text-bar')}<span data-ui="done">${img('done-check', 'done-check')}</span>
   <div class="touch"></div><div class="pencil"></div>`;
@@ -73,6 +77,12 @@ let world, inkLayer, overlay, layerList, inspBody, toolsEl, touch, pencil;
 
 // ---------------------------------------------------------------- document model
 const toScreen = (x, y) => ({ x: CAM.x + x * CAM.s, y: CAM.y + y * CAM.s });
+function setCamera(x, y, s) {
+  Object.assign(CAM, { x, y, s });
+  world.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
+  inkLayer.setAttribute('transform', `translate(${x} ${y}) scale(${s})`);
+  editor.querySelector('.zoom').firstChild.textContent = `${Math.round(s * 100)}% `;
+}
 
 let roots, sel, multi, focus, editing, menu, tool, toolGroupOpen, counters, floatVisible;
 class Node {
@@ -120,7 +130,8 @@ function remove(node) {
 function clone(node, parent = node.parent) {
   const copy = new Node(node.kind, node.name, node.x, node.y, node.w, node.h,
     { fill: node.fill, stroke: node.stroke, strokeW: node.strokeW, radius: node.radius, shadow: node.shadow, text: node.text,
-      size: node.size, weight: node.weight, tracking: node.tracking, points: node.points && node.points.map(p => [...p]), named: node.named });
+      size: node.size, weight: node.weight, tracking: node.tracking, points: node.points && node.points.map(p => [...p]), named: node.named,
+      al: node.al && { ...node.al, pad: [...node.al.pad] } });
   insert(copy, parent);
   node.children.forEach(child => clone(child, copy));
   return copy;
@@ -170,7 +181,7 @@ function geometry(n) {
   return `<div class="sec first" style="border-top:1px solid #ececf0">
     <div class="lbl">Alignment</div><div class="row align-row">${img('align-row')}</div>
     <div class="lbl">Position</div><div class="row">${fld('x', `<span class="pre">X</span>${Math.round(n.x)}`)}${fld('y', `<span class="pre">Y</span>${Math.round(n.y)}`)}</div>
-    <div class="lbl">Size</div><div class="row">${fld('w', `<span class="pre">W</span>${Math.round(n.w)}`)}${fld('h', `<span class="pre">H</span>${Math.round(n.h)}`)}${img('link', 'side-ic')}</div>
+    <div class="lbl">Size</div><div class="row">${fld('w', `<span class="pre">W</span>${Math.round(n.w)}${n.al ? '<span class="hug">Hug<i class="chev"></i></span>' : ''}`)}${fld('h', `<span class="pre">H</span>${Math.round(n.h)}${n.al ? '<span class="hug">Hug<i class="chev"></i></span>' : ''}`)}${img('link', 'side-ic')}</div>
     ${inFrame ? `<div class="lbl">Constraints</div><div class="row">${fld('cx', 'Left<i class="chev"></i>', 'dd')}${fld('cy', 'Top<i class="chev"></i>', 'dd')}</div>` : ''}
   </div>`;
 }
@@ -184,6 +195,20 @@ function textSection(n) {
     <div class="row"><div class="text-align"><span><i></i></span><span><i></i></span><span><i></i></span><span><i></i></span></div></div>
   </div>`;
 }
+function autoLayoutSection(n) {
+  const h = n.al.dir === 'h';
+  const flow = (file, on) => `<span class="flow${on ? ' on' : ''}">${img(file)}</span>`;
+  const dots = Array.from({ length: 9 }, (_, i) => `<i class="${i === (h ? 3 : 0) ? 'on' : ''}"></i>`).join('');
+  return `<div class="sec al"><div class="sec-title">Auto layout ${img('minus')}</div>
+    <div class="lbl">Flow</div><div class="row flows">${flow('flow-down-on', !h)}${flow('flow-right', h)}${flow('flow-wrap', false)}</div>
+    <div class="row al-grid"><div><div class="lbl">Alignment</div><div class="pad${h ? ' h' : ''}">${dots}</div></div>
+      <div><div class="lbl">Gap</div>${fld('gap', `${img('gap-ic', 'ri' + (h ? ' rot' : ''))}${n.al.gap}`, 'half')}<div class="fld half auto">Auto</div></div></div>
+    <div class="lbl pad-title">Padding ${img('padding-ic')}</div>
+    <div class="row">${fld('pl', `<span class="pre">L</span>${n.al.pad[0]}`, 'half')}${fld('pt', `<span class="pre">T</span>${n.al.pad[1]}`, 'half')}</div>
+    <div class="row">${fld('pr', `<span class="pre">R</span>${n.al.pad[0]}`, 'half')}${fld('pb', `<span class="pre">B</span>${n.al.pad[1]}`, 'half')}</div>
+  </div>`;
+}
+let inspScroll = 0;
 function renderInspector() {
   let html;
   if (editing) {
@@ -213,10 +238,11 @@ function renderInspector() {
     html += n.shadow
       ? `<div class="sec"><div class="sec-title">Effects ${img('plus')}</div><div class="row">${fld('fx', 'Drop shadow', 'wide')}</div></div>`
       : `<div class="sec collapsed">Effects ${img('plus')}</div>`;
-    if (n.kind === 'frame') html += `<div class="sec collapsed">Auto layout ${img('plus')}</div><div class="sec collapsed">Layout grid ${img('plus')}</div>`;
+    if (n.kind === 'frame') html += (n.al ? autoLayoutSection(n) : `<div class="sec collapsed">Auto layout ${img('plus')}</div>`) + `<div class="sec collapsed">Layout grid ${img('plus')}</div>`;
     html += `<div class="sec collapsed">Export ${img('plus')}</div>`;
   }
   inspBody.innerHTML = html;
+  inspBody.style.transform = `translateY(${-inspScroll}px)`;
 }
 function renderTools() {
   const t = (name, file, on) => `<span class="tool${on ? ' on' : ''}" data-tool="${name}">${img(file)}</span>`;
@@ -337,7 +363,9 @@ function closeMenus() { editor.querySelectorAll('.menu').forEach(m => m.remove()
 
 // ---------------------------------------------------------------- editor actions
 function select(nodes, { float = true } = {}) {
-  sel = nodes ? [].concat(nodes) : [];
+  const next = nodes ? [].concat(nodes) : [];
+  if (next.length !== sel.length || next.some((n, i) => n !== sel[i])) inspScroll = 0;
+  sel = next;
   floatVisible = float;
   focus = null;
   renderAll();
@@ -467,7 +495,7 @@ async function retype(n, str) {
   await doubleTap(toScreen(n.ax + n.w / 2, n.ay + n.h / 2), () => {
     editing = n; sel = []; editor.classList.add('editing'); renderAll();
   });
-  await typeInto(str, buf => { n.text = buf; n.name = buf; n.apply(); renderOverlay(); renderLayers(); });
+  await typeInto(str, buf => { n.text = buf; n.name = buf; n.apply(); reflow(n); renderOverlay(); renderLayers(); });
   await tapEl(ui('done'), { after: () => { editing = null; editor.classList.remove('editing'); select(n); } });
   await wait(160);
 }
@@ -518,6 +546,7 @@ const CHAPTERS = {
 let captionTimer, captionChapter;
 function showChapter(mode) {
   editor.dataset.mode = mode;
+  if (STEPPED) return;
   const chapter = CHAPTERS[mode];
   if (captionChapter === mode) return;
   const replace = () => {
@@ -564,7 +593,7 @@ function sampleStroke(d) {
   path.remove();
   return { pts, closed: /z\s*$/i.test(d) };
 }
-function humanStroke(d, seed) {
+function humanStroke(d, seed, rough = 1) {
   const rand = random(seed * 7919 + 13);
   let { pts, closed } = sampleStroke(d);
   if (closed) pts = pts.concat(pts.slice(1, 3 + Math.floor(rand() * 2)));          // run past the start
@@ -573,7 +602,7 @@ function humanStroke(d, seed) {
     const over = 2 + rand() * 4;
     pts.push([b[0] + (b[0] - a[0]) / len * over, b[1] + (b[1] - a[1]) / len * over]);
   }
-  const [a1, a2, l1, l2, p1, p2] = [.7 + rand() * .7, .3 + rand() * .4, 34 + rand() * 30, 9 + rand() * 6, rand() * 6.3, rand() * 6.3];
+  const [a1, a2, l1, l2, p1, p2] = [(.7 + rand() * .7) * rough, (.3 + rand() * .4) * rough, 34 + rand() * 30, 9 + rand() * 6, rand() * 6.3, rand() * 6.3];
   const out = [];
   let s = 0;
   for (let i = 0; i < pts.length; i++) {
@@ -773,11 +802,275 @@ async function selectBoth(a, b) {
   await wait(160);
 }
 
+// ---------------------------------------------------------------- auto layout model
+// Frames with `al` lay their children out in a row or column and hug them, as the app does.
+function relayout(n) {
+  n.children.forEach(relayout);
+  if (!n.al) return;
+  const { dir, gap, pad: [px, py] } = n.al;
+  n.children.forEach(c => c.apply());
+  const cross = Math.max(0, ...n.children.map(c => dir === 'h' ? c.h : c.w));
+  let at = dir === 'h' ? px : py;
+  n.children.forEach(c => {
+    if (dir === 'h') { c.x = at; c.y = py + Math.round((cross - c.h) / 2); at += c.w + gap; }
+    else { c.y = at; c.x = px; at += c.h + gap; }
+    c.apply();
+  });
+  if (dir === 'h') { n.w = Math.round(at - gap + px); n.h = Math.round(cross + 2 * py); }
+  else { n.h = Math.round(at - gap + py); n.w = Math.round(cross + 2 * px); }
+  n.apply();
+}
+const outermostLayout = n => { let top = null; for (let a = n.parent; a && a.al; a = a.parent) top = a; return top; };
+function reflow(n) { const top = outermostLayout(n) || (n.al ? n : null); if (top) relayout(top); }
+async function reflowAnimated(root, ms = 380) {
+  const all = []; const walk = n => { all.push(n); n.children.forEach(walk); }; walk(root);
+  const from = all.map(n => [n.x, n.y, n.w, n.h]);
+  relayout(root);
+  const to = all.map(n => [n.x, n.y, n.w, n.h]);
+  await tween(ms, t => {
+    all.forEach((n, i) => {
+      [n.x, n.y] = [from[i][0] + (to[i][0] - from[i][0]) * t, from[i][1] + (to[i][1] - from[i][1]) * t];
+      if (n.kind !== 'text') [n.w, n.h] = [from[i][2] + (to[i][2] - from[i][2]) * t, from[i][3] + (to[i][3] - from[i][3]) * t];
+      n.apply();
+    });
+    renderOverlay();
+  });
+  relayout(root); renderAll();
+}
+
+// ---------------------------------------------------------------- long-press object menu
+const OBJECT_MENU = [['Copy', '⌘C'], ['Cut', '⌘X'], ['Paste here', '⌘V', true], ['Duplicate', '⌘D'], '-', ['Bring to front'], ['Send to back'], '-',
+  ['Group selection', '⌘G'], ['Frame selection', '⌥⌘G'], ['Add auto layout', '⇧A'], '-', ['Rename'], ['Hide'], ['Delete', '⌫']];
+async function objectMenu(p, label) {
+  let m;
+  await tap(p, { long: true, after: () => {
+    m = document.createElement('div');
+    m.className = 'menu ctx';
+    m.style.left = Math.min(p.x + 10, 1376 - 300) + 'px';
+    m.style.top = Math.max(96, Math.min(p.y - 230, 1032 - 600)) + 'px';
+    m.innerHTML = OBJECT_MENU.map(it => it === '-' ? '<div class="div"></div>'
+      : `<div class="mi${it[2] ? ' off' : ''}" data-mi="${it[0]}"><span>${it[0]}</span><kbd>${it[1] || ''}</kbd></div>`).join('');
+    editor.append(m);
+  } });
+  await pickMenu(m, label);
+}
+async function swipeInspector(by) {
+  const start = { x: 1230, y: 820 }, from = inspScroll;
+  await drag(start, { x: start.x, y: start.y - by }, 520, t => { inspScroll = from + by * t; inspBody.style.transform = `translateY(${-inspScroll}px)`; });
+}
+
+// ---------------------------------------------------------------- prepared scenes for the stepped showcase
+function T(parent, x, y, str, preset = 'Body', color = '1A1A1F', weight) {
+  const n = textNode(str, x, y, parent);
+  const [size, w, tracking] = PRESETS[preset];
+  Object.assign(n, { size, weight: weight || w, tracking, fill: color });
+  n.apply();
+  return n;
+}
+const R = (kind, parent, x, y, w, h, props = {}) => insert(new Node(kind, props.name || nextName(kind), x, y, w, h, { fill: 'D9D9D9', ...props }), parent);
+function chip(parent, x, y, label, active) {
+  const f = R('frame', parent, x, y, 10, 10, { name: label, fill: active ? C.teal : C.mint, radius: 16, al: { dir: 'h', gap: 0, pad: [14, 9] } });
+  T(f, 0, 0, label, 'Label', active ? C.white : C.teal);
+  relayout(f);
+  return f;
+}
+const CARS = {
+  bay: ['Bay Cruiser', '$58 / day', C.teal, 'BEDCCC'], coast: ['Coastline SUV', '$74 / day', 'CE6C4E', 'F5D6BE'],
+  vista: ['Vista Electric', '$66 / day', '525F98', 'C5D8F1'], trail: ['Trail Wagon', '$85 / day', '8E6E44', 'EAE0BA'] };
+function card(parent, x, y, [title, price, body, backdrop]) {
+  const c = R('frame', parent, x, y, 174, 176, { fill: C.white, radius: 24, shadow: true });
+  R('rect', c, 0, 0, 174, 96, { fill: backdrop });
+  insert(new Node('vector', 'Car', 24, 44, 127, 34, { fill: body, points: [[0, 26], [10, 14], [30, 0], [84, 0], [102, 14], [124, 18], [127, 34], [0, 34]] }), c);
+  R('rect', c, 60, 49, 50, 11, { fill: 'CFEEEE' });
+  R('ellipse', c, 40, 69, 20, 20, { fill: C.ink }); R('ellipse', c, 114, 69, 20, 20, { fill: C.ink, name: 'Ellipse 1' });
+  T(c, 12, 106, title, 'Body', C.ink, 700); T(c, 12, 130, 'Hybrid · 5 seats', 'Label', C.muted); T(c, 12, 150, price, 'Body', C.teal);
+  return c;
+}
+function roam({ header = 'full', search, chips, popular, cards = 0 } = {}) {
+  const phone = insert(new Node('frame', 'Roam', 0, 0, 402, 874, { fill: C.cream }), null);
+  T(phone, 20, 30, 'roam.', 'Title', C.teal);
+  if (header === 'full') { T(phone, 20, 76, 'Find your next ride', 'Display'); T(phone, 20, 124, 'Local cars for whatever’s next.', 'Body', C.muted); }
+  if (search) {
+    R('rect', phone, 20, 162, 362, 54, { fill: C.white, radius: 16, stroke: 'DDE5DD' });
+    T(phone, 36, 179, 'Where are you headed?', 'Body', C.muted);
+    R('rect', phone, 290, 169, 84, 40, { fill: C.teal, radius: 12 });
+    T(phone, 305, 180, 'Search', 'Label', C.white);
+  }
+  if (chips === 'loose') [[20, 231, 'All cars'], [111, 236, 'Airport'], [207, 228, 'Monthly'], [298, 233, 'Electric']].forEach(([x, y, l], i) => chip(phone, x, y, l, !i));
+  if (chips === 'done') {
+    const row = R('frame', phone, 20, 232, 10, 10, { fill: null, name: 'Filters', al: { dir: 'h', gap: 8, pad: [0, 0] } });
+    ['All cars', 'Airport', 'Monthly', 'Electric'].forEach((l, i) => chip(row, 0, 0, l, !i));
+    relayout(row);
+  }
+  if (popular) T(phone, 20, 290, 'Popular near you', 'Title');
+  if (cards) card(phone, 20, 340, CARS.bay);
+  return phone;
+}
+function drawInk(d, seed, rough) {
+  const stroke = humanStroke(d, seed, rough);
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  inkLayer.append(path);
+  return { stroke, path };
+}
+async function penStroke(d, seed, { rough = 1, hold = 0 } = {}) {
+  const { stroke: { pts, duration }, path } = drawInk(d, seed, rough);
+  place(pencil, toScreen(pts[0].x, pts[0].y));
+  pencil.classList.remove('hover'); pencil.classList.add('down');
+  let i = 0;
+  await tween(duration, (_, p) => {
+    const now = p * duration;
+    while (i < pts.length - 1 && pts[i + 1].t <= now) i++;
+    path.setAttribute('d', ribbon(pts, Math.max(1, i)));
+    place(pencil, toScreen(pts[i].x, pts[i].y));
+  }, t => t);
+  if (hold) await wait(hold);
+  pencil.classList.add('hover');
+  insert(new Node('vector', `Pencil ${roots.length + 1}`, 0, 0, 0, 0, { ink: true }), null);
+  return path;
+}
+
+const STEPS = [
+  { name: 'Sketch', title: 'Sketch', text: 'Rough out a screen with Apple Pencil. Hold at the end of a stroke and Shape Assist turns it into a clean shape.',
+    setup() { editor.dataset.mode = 'draw'; setModeImages('draw'); setCamera(531, 140, .78); },
+    async play() {
+      let seed = 1;
+      for (const group of SKETCH.slice(0, 6)) for (const d of group.match(/M[^M]*/g)) { await penStroke(d.trim(), seed++); await wait(90 + (seed % 5) * 40); }
+      await wait(250);
+      const rough = 'M21 345 l172 0 l0 143 l-172 0 Z';
+      const path = await penStroke(rough, 99, { rough: 3.2, hold: 520 });
+      const clean = humanStroke(rough, 99, 0);
+      clean.pts.forEach(q => { q.w = 3.4; });
+      path.setAttribute('d', ribbon(clean.pts, clean.pts.length - 1));
+      path.classList.add('snap');
+      await wait(700);
+      path.classList.remove('snap');
+      pencil.classList.remove('down', 'hover');
+      await wait(900);
+    } },
+  { name: 'Type', title: 'Type', text: 'Add text, then style it with type presets so headings and labels stay consistent.',
+    setup() { roam({ header: 'logo' }); setCamera(441, 130, 1.15); },
+    async play() {
+      const phone = roots[0];
+      await addText(phone, 20, 76, 'Find your next ride', { preset: 'Display' });
+      await addText(phone, 20, 124, 'Local cars for whatever’s next.', { preset: 'Body', color: C.muted });
+      await tap({ x: 1040, y: 880 }, { after: () => select([]) });
+    } },
+  { name: 'Shapes', title: 'Shapes', text: 'Draw a shape, round its corners from the selection toolbar, and set exact colors in the inspector.',
+    setup() { roam(); setCamera(441, 130, 1.15); },
+    async play() {
+      const phone = roots[0];
+      const search = await drawShape('rect', phone, 20, 162, 362, 54);
+      await setRadius(search, 16);
+      await setFill(search, C.white);
+      await tapEl(fieldEl('addStroke'), { after: () => { search.stroke = 'DDE5DD'; search.apply(); renderAll(); } });
+      await wait(140);
+      const go = await drawShape('rect', phone, 290, 169, 84, 40);
+      await setRadius(go, 12);
+      await setFill(go, C.teal);
+      await addText(phone, 305, 180, 'Search', { preset: 'Label', color: C.white });
+      await tap({ x: 1040, y: 880 }, { after: () => select([]) });
+    } },
+  { name: 'Auto layout', title: 'Auto layout', text: 'Wrap layers in auto layout. Change the gap or edit a label, and the row reflows on its own.',
+    setup() { roam({ search: true, chips: 'loose' }); setCamera(370, 85, 1.5); },
+    async play() {
+      const phone = roots[0];
+      const chips = phone.children.filter(c => c.al);
+      await tapSelect(chips[0]);
+      await moreAction('Select multiple (or hold ⇧)', () => {});
+      for (const c of chips.slice(1)) {
+        await tap(toScreen(c.ax + c.w / 2, c.ay + c.h / 2), { after: () => select([...sel, c]) });
+        await wait(80);
+      }
+      await wait(200);
+      const anchor = chips[2];
+      await objectMenu(toScreen(anchor.ax + anchor.w / 2, anchor.ay + anchor.h / 2), 'Add auto layout');
+      const row = new Node('frame', 'Frame 1', Math.min(...chips.map(c => c.x)), Math.min(...chips.map(c => c.y)), 10, 10, { fill: null, al: { dir: 'h', gap: 8, pad: [0, 0] } });
+      insert(row, phone);
+      chips.forEach(c => { remove(c); c.x -= row.x; c.y -= row.y; c.parent = row; row.children.push(c); row.el.append(c.el); c.apply(); });
+      select(row);
+      await reflowAnimated(row, 460);
+      await wait(300);
+      await swipeInspector(330);
+      await wait(150);
+      await field('gap', 12, () => { row.al.gap = 12; });
+      await reflowAnimated(row, 360);
+      await wait(250);
+      await retype(chips[3].children[0], 'EV');
+      await wait(300);
+      await tap({ x: 1040, y: 900 }, { after: () => select([]) });
+    } },
+  { name: 'Reuse', title: 'Duplicate and adapt', text: 'Duplicate a finished card, then change its copy and colors to fill out the screen.',
+    setup() { roam({ search: true, chips: 'done', popular: true, cards: 1 }); setCamera(471, 60, 1); },
+    async play() {
+      const phone = roots[0];
+      const first = phone.children[phone.children.length - 1];
+      await tapSelect(first);
+      const [copy] = await duplicateAndMove(188, 0);
+      const texts = copy.children.filter(c => c.kind === 'text');
+      await retype(texts[0], 'Coastline SUV');
+      await retype(texts[2], '$74 / day');
+      const car = copy.children.find(c => c.kind === 'vector'), sky = copy.children[0];
+      await deepSelect(car);
+      await setFill(car, 'CE6C4E');
+      await deepSelect(sky);
+      await setFill(sky, 'F5D6BE');
+      await tap({ x: 1040, y: 900 }, { after: () => select([]) });
+    } }
+];
+
+let jumpTo = null;
+function showStep(i) {
+  const step = STEPS[i];
+  const nav = document.querySelector('.steps');
+  if (nav) nav.querySelectorAll('button').forEach((b, k) => b.classList.toggle('on', k === i));
+  const replace = () => {
+    caption.querySelector('h2').textContent = step.title;
+    caption.querySelector('p').textContent = step.text;
+    caption.classList.remove('is-changing');
+  };
+  clearTimeout(captionTimer);
+  if (captionChapter === undefined || reduced) replace();
+  else { caption.classList.add('is-changing'); captionTimer = setTimeout(replace, 220); }
+  captionChapter = i;
+}
+const fadeTargets = () => [world, inkLayer.parentNode, overlay, layerList, inspBody];
+async function enterStep(i) {
+  await tween(240, t => fadeTargets().forEach(el => { el.style.opacity = 1 - t; }));
+  reset();
+  editor.dataset.mode = 'design'; setModeImages('design');
+  STEPS[i].setup();
+  renderAll();
+  showStep(i);
+  await tween(300, t => fadeTargets().forEach(el => { el.style.opacity = t; }));
+}
+async function runSteps() {
+  const nav = document.querySelector('.steps');
+  if (nav) {
+    nav.innerHTML = STEPS.map(st => `<button type="button">${st.name}</button>`).join('');
+    nav.querySelectorAll('button').forEach((b, k) => b.addEventListener('click', () => { jumpTo = k; abortAll(); }));
+  }
+  let i = 0;
+  for (;;) {
+    try {
+      await enterStep(i);
+      await STEPS[i].play();
+      await wait(1400);
+      i = (i + 1) % STEPS.length;
+    } catch (e) {
+      if (!(e instanceof Abort)) throw e;
+      i = jumpTo ?? i; jumpTo = null;
+      touch.classList.remove('down', 'press'); pencil.classList.remove('down', 'hover');
+      editor.classList.remove('editing'); closeMenus();
+      fadeTargets().forEach(el => { el.style.opacity = 1; });
+    }
+  }
+}
+
 // ---------------------------------------------------------------- loop
 function reset() {
   roots = []; sel = []; multi = false; focus = null; editing = null; tool = 'select'; toolGroupOpen = false;
   counters = {}; floatVisible = false; layerScroll = 0;
-  world.innerHTML = ''; inkLayer.innerHTML = ''; closeMenus();
+  world.innerHTML = ''; inkLayer.innerHTML = ''; closeMenus(); inspScroll = 0;
   editor.classList.remove('editing');
   setModeImages('draw');
   showChapter('draw');
@@ -798,7 +1091,7 @@ preload.then(() => {
   buildChrome();
   reset();
   requestAnimationFrame(frame);
-  run();
+  (STEPPED ? runSteps : run)();
 });
 window.__walkthrough = { get clock() { return clock; }, get roots() { return roots; }, built: 0, sketched: 0 };
 })();
