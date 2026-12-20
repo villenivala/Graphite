@@ -16,7 +16,7 @@ const img = (name, cls = '') => `<img class="${cls}" src="${ASSET}${name}.png" a
 const ASSETS = ['flow-down-on', 'flow-right', 'flow-wrap', 'gap-ic', 'padding-ic', 'status-right', 'draw-toolbar', 'shape-assist', 'mode-design-on', 'mode-design-off', 'mode-draw-on', 'mode-draw-off', 'undo-redo', 'ellipsis',
   'tool-select-off', 'tool-frame-off', 'tool-rect', 'tool-ellipse', 'tool-pen', 'tool-text', 'panel-toggle', 'search-icon', 'ic-frame', 'ic-text', 'ic-rect',
   'ic-ellipse', 'ic-path', 'align-row', 'link', 'component', 'eye', 'contrast', 'plus', 'minus', 'radius-ic', 'smoothing-ic', 'eye-white', 'float-dup',
-  'float-comp', 'float-more', 'float-radius', 'text-bar', 'done-check', 'typeset-ic', 'text-align-more'];
+  'float-comp', 'float-more', 'float-radius', 'text-bar-icons', 'done-check', 'typeset-ic', 'text-align-more'];
 const preload = Promise.all(ASSETS.map(name => new Promise(resolve => {
   const i = new Image();
   i.onload = () => { SIZES[name] = i.naturalWidth; resolve(); };
@@ -65,7 +65,7 @@ const buildChrome = () => { editor.innerHTML = `
     <div class="layer-clip"><div class="layer-list"></div></div></aside>
   <aside class="panel inspector"><div class="panel-head"><b>Design</b>${img('panel-toggle')}</div><div class="insp-clip"><div class="insp-body"></div></div></aside>
   <div class="tools pill-surface"></div>
-  ${img('text-bar', 'text-bar')}<span data-ui="done">${img('done-check', 'done-check')}</span>
+  <div class="text-bar">${img('text-bar-icons')}</div><span data-ui="done">${img('done-check', 'done-check')}</span>
   <div class="touch"></div><div class="pencil"></div>`;
   const $ = s => editor.querySelector(s);
   world = $('.world'); inkLayer = $('.ink g'); overlay = $('.overlay'); layerList = $('.layer-list');
@@ -629,10 +629,31 @@ function humanStroke(d, seed, rough = 1) {
   });
   return { pts: out, duration: time };
 }
-function ribbon(pts, upto) {
+// Graphite look: each stroke is a soft outer ribbon plus a darker core that is wider where the
+// Pencil presses harder; a grain filter (#graphite) breaks up the edges like pencil on paper.
+const SVGNS = 'http://www.w3.org/2000/svg';
+function inkStroke(parent) {
+  const g = document.createElementNS(SVGNS, 'g');
+  g.setAttribute('class', 'stroke');
+  g.innerHTML = '<path class="lead"/><path class="core"/>';
+  parent.append(g);
+  return g;
+}
+function setInk(g, pts, upto) {
+  g.firstChild.setAttribute('d', ribbon(pts, upto));
+  g.lastChild.setAttribute('d', ribbon(pts, upto, .5));
+}
+document.body.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <filter id="graphite" x="-2%" y="-2%" width="104%" height="104%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency="1.35" numOctaves="2" seed="7" result="noise"/>
+    <feDisplacementMap in="SourceGraphic" in2="noise" scale="1.4" xChannelSelector="R" yChannelSelector="G" result="rough"/>
+    <feColorMatrix in="noise" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  2.4 0 0 0 -.5" result="grain"/>
+    <feComposite in="rough" in2="grain" operator="in"/>
+  </filter></defs></svg>`);
+function ribbon(pts, upto, k = 1) {
   const left = [], right = [];
   for (let i = 0; i <= upto; i++) {
-    const q = pts[i], h = q.w / 2;
+    const q = pts[i], h = q.w * k / 2;
     left.push(`${(q.x + q.nx * h).toFixed(1)} ${(q.y + q.ny * h).toFixed(1)}`);
     right.push(`${(q.x - q.nx * h).toFixed(1)} ${(q.y - q.ny * h).toFixed(1)}`);
   }
@@ -652,14 +673,13 @@ async function sketch() {
       } else place(pencil, start);
       pencil.classList.remove('hover');
       pencil.classList.add('down');
-      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      inkLayer.append(path);
+      const path = inkStroke(inkLayer);
       const { pts, duration } = stroke;
       let i = 0;
       await tween(duration, (_, p) => {
         const now = p * duration;
         while (i < pts.length - 1 && pts[i + 1].t <= now) i++;
-        path.setAttribute('d', ribbon(pts, Math.max(1, i)));
+        setInk(path, pts, Math.max(1, i));
         place(pencil, toScreen(pts[i].x, pts[i].y));
       }, t => t);
       tip = toScreen(pts[pts.length - 1].x, pts[pts.length - 1].y);
@@ -908,8 +928,7 @@ function roam({ header = 'full', search, chips, popular, cards = 0 } = {}) {
 }
 function drawInk(d, seed, rough) {
   const stroke = humanStroke(d, seed, rough);
-  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  inkLayer.append(path);
+  const path = inkStroke(inkLayer);
   return { stroke, path };
 }
 async function penStroke(d, seed, { rough = 1, hold = 0 } = {}) {
@@ -920,7 +939,7 @@ async function penStroke(d, seed, { rough = 1, hold = 0 } = {}) {
   await tween(duration, (_, p) => {
     const now = p * duration;
     while (i < pts.length - 1 && pts[i + 1].t <= now) i++;
-    path.setAttribute('d', ribbon(pts, Math.max(1, i)));
+    setInk(path, pts, Math.max(1, i));
     place(pencil, toScreen(pts[i].x, pts[i].y));
   }, t => t);
   if (hold) await wait(hold);
@@ -929,36 +948,54 @@ async function penStroke(d, seed, { rough = 1, hold = 0 } = {}) {
   return path;
 }
 
+// The finished Pencil sketch, kept beside the screen as its own frame in the later steps.
+function sketchFrame(x = -440) {
+  const f = insert(new Node('frame', 'Sketch', x, 0, 402, 874, { fill: 'FFFFFF' }), null);
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'sketch-ink'); svg.setAttribute('width', 402); svg.setAttribute('height', 874);
+  let seed = 1;
+  SKETCH.forEach(group => group.match(/M[^M]*/g).forEach(d => {
+    const { pts } = humanStroke(d.trim(), seed++);
+    setInk(inkStroke(svg), pts, pts.length - 1);
+  }));
+  f.el.append(svg);
+  return f;
+}
+const screenFrame = () => roots.find(n => n.name === 'Roam');
 const STEPS = [
   { name: 'Sketch', title: 'Sketch', text: 'Rough out a screen with Apple Pencil. Hold at the end of a stroke and Shape Assist turns it into a clean shape.',
     setup() { editor.dataset.mode = 'draw'; setModeImages('draw'); setCamera(531, 140, .78); },
     async play() {
       let seed = 1;
-      for (const group of SKETCH.slice(0, 6)) for (const d of group.match(/M[^M]*/g)) { await penStroke(d.trim(), seed++); await wait(90 + (seed % 5) * 40); }
-      await wait(250);
-      const rough = 'M21 345 l172 0 l0 143 l-172 0 Z';
+      const strokes = async groups => { for (const group of groups) { for (const d of group.match(/M[^M]*/g)) { await penStroke(d.trim(), seed++); await wait(70 + (seed % 5) * 35); } await wait(120); } };
+      await strokes(SKETCH.slice(0, 6));
+      // The first card outline is drawn rough and held, so Shape Assist snaps it clean.
+      const [rough, ...cardRest] = SKETCH[6].match(/M[^M]*/g).map(d => d.trim());
       const path = await penStroke(rough, 99, { rough: 3.2, hold: 520 });
       const clean = humanStroke(rough, 99, 0);
       clean.pts.forEach(q => { q.w = 3.4; });
-      path.setAttribute('d', ribbon(clean.pts, clean.pts.length - 1));
+      setInk(path, clean.pts, clean.pts.length - 1);
       path.classList.add('snap');
       await wait(700);
       path.classList.remove('snap');
+      await wait(150);
+      await strokes([cardRest.join(' ')]);
+      await strokes(SKETCH.slice(7));
       pencil.classList.remove('down', 'hover');
       await wait(900);
     } },
   { name: 'Type', title: 'Type', text: 'Add text, then style it with type presets so headings and labels stay consistent.',
-    setup() { roam({ header: 'logo' }); setCamera(441, 130, 1.15); },
+    setup() { sketchFrame(); roam({ header: 'logo' }); setCamera(610, 130, 1.05); },
     async play() {
-      const phone = roots[0];
+      const phone = screenFrame();
       await addText(phone, 20, 76, 'Find your next ride', { preset: 'Display' });
       await addText(phone, 20, 124, 'Local cars for whatever’s next.', { preset: 'Body', color: C.muted });
-      await tap({ x: 1040, y: 880 }, { after: () => select([]) });
+      await tap({ x: 1066, y: 880 }, { after: () => select([]) });
     } },
   { name: 'Shapes', title: 'Shapes', text: 'Draw a shape, round its corners from the selection toolbar, and set exact colors in the inspector.',
-    setup() { roam(); setCamera(441, 130, 1.15); },
+    setup() { sketchFrame(); roam(); setCamera(610, 130, 1.05); },
     async play() {
-      const phone = roots[0];
+      const phone = screenFrame();
       const search = await drawShape('rect', phone, 20, 162, 362, 54);
       await setRadius(search, 16);
       await setFill(search, C.white);
@@ -968,12 +1005,12 @@ const STEPS = [
       await setRadius(go, 12);
       await setFill(go, C.teal);
       await addText(phone, 305, 180, 'Search', { preset: 'Label', color: C.white });
-      await tap({ x: 1040, y: 880 }, { after: () => select([]) });
+      await tap({ x: 1066, y: 880 }, { after: () => select([]) });
     } },
   { name: 'Auto layout', title: 'Auto layout', text: 'Wrap layers in auto layout. Change the gap or edit a label, and the row reflows on its own.',
-    setup() { roam({ search: true, chips: 'loose' }); setCamera(370, 85, 1.5); },
+    setup() { sketchFrame(); roam({ search: true, chips: 'loose' }); setCamera(440, 85, 1.5); },
     async play() {
-      const phone = roots[0];
+      const phone = screenFrame();
       const chips = phone.children.filter(c => c.al);
       await tapSelect(chips[0]);
       await moreAction('Select multiple (or hold ⇧)', () => {});
@@ -997,12 +1034,12 @@ const STEPS = [
       await wait(250);
       await retype(chips[3].children[0], 'EV');
       await wait(300);
-      await tap({ x: 1040, y: 900 }, { after: () => select([]) });
+      await tap({ x: 1068, y: 900 }, { after: () => select([]) });
     } },
   { name: 'Reuse', title: 'Duplicate and adapt', text: 'Duplicate a finished card, then change its copy and colors to fill out the screen.',
-    setup() { roam({ search: true, chips: 'done', popular: true, cards: 1 }); setCamera(471, 60, 1); },
+    setup() { sketchFrame(); roam({ search: true, chips: 'done', popular: true, cards: 1 }); setCamera(560, 60, 1); },
     async play() {
-      const phone = roots[0];
+      const phone = screenFrame();
       const first = phone.children[phone.children.length - 1];
       await tapSelect(first);
       const [copy] = await duplicateAndMove(188, 0);

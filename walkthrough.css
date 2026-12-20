@@ -31,7 +31,9 @@
 /* Canvas */
 .canvas { position: absolute; inset: 0; }
 .ink { position: absolute; left: 0; top: 0; width: 1376px; height: 1032px; overflow: visible; pointer-events: none; }
-.ink path { fill: #8a8a91; fill-opacity: .94; }
+.ink > g, svg.sketch-ink { filter: url(#graphite); }
+.stroke .lead { fill: #66666e; fill-opacity: .7; }
+.stroke .core { fill: #3a3a41; fill-opacity: .55; }
 .world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .node { position: absolute; box-sizing: border-box; }
 .node.frame { overflow: hidden; }
@@ -152,7 +154,8 @@
 .tool.on { background: #1c1c1e; }
 .tool.on img { filter: invert(1); mix-blend-mode: screen; }
 .group { display: flex; border-radius: 23px; background: #f0f0f3; }
-.text-bar { position: absolute; left: 544px; top: 928px; z-index: 7; display: none; }
+.text-bar { position: absolute; left: 558px; top: 963.5px; width: 261px; height: 43px; border-radius: 22px; background: linear-gradient(#fafafa, #f1f1f1); box-shadow: 0 6px 18px rgba(0,0,0,.1), 0 0 0 .5px rgba(0,0,0,.06); z-index: 7; display: none; }
+.text-bar img { position: absolute; left: 4px; top: 2.5px; }
 .done-check { position: absolute; left: 1311px; top: 915px; z-index: 7; display: none; border-radius: 50%; }
 .editor .text-bar, .editor .done-check { display: none; }
 .editor.editing .text-bar, .editor.editing .done-check { display: block; }
@@ -202,8 +205,10 @@
 .menu.ctx .div { margin: 3px 0; height: 6px; background: #ececf0; }
 
 /* Shape Assist snap */
-.ink path { transition: fill .35s ease; }
-.ink path.snap { fill: #6a58f0; }
+.stroke path { transition: fill .35s ease; }
+.stroke.snap path { fill: #6a58f0; }
 
 .insp-clip { position: absolute; top: 58px; left: 0; right: 0; bottom: 0; overflow: hidden; }
 .layer-clip { position: absolute; top: 141px; left: 0; right: 0; bottom: 0; overflow: hidden; }
+
+.node.frame svg.sketch-ink { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
