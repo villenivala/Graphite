@@ -1056,6 +1056,34 @@ function findPanel() {
   editor.append(el);
   return el;
 }
+// A small single-stroke handwriting alphabet (em box: x-height .5–1, baseline 1) for written notes.
+const SCRIPT = {
+  a: ['M.45 .6 Q.3 .48 .12 .62 Q.02 .82 .15 .97 Q.32 1.02 .45 .8 L.45 .55 L.47 1', .55],
+  c: ['M.45 .58 Q.3 .48 .12 .6 Q.02 .78 .12 .95 Q.3 1.04 .45 .92', .5],
+  d: ['M.45 .62 Q.3 .48 .12 .62 Q.02 .82 .15 .97 Q.32 1.02 .45 .8 M.45 .1 L.45 1', .55],
+  e: ['M.08 .78 L.45 .76 Q.42 .5 .25 .52 Q.05 .56 .07 .8 Q.12 1.02 .42 .95', .52],
+  h: ['M.08 .1 L.08 1 M.08 .68 Q.25 .48 .38 .58 Q.44 .66 .44 .8 L.44 1', .55],
+  l: ['M.15 .1 L.15 .92 Q.17 1.02 .28 .97', .33],
+  n: ['M.08 .52 L.08 1 M.08 .68 Q.25 .48 .38 .58 Q.44 .66 .44 .8 L.44 1', .55],
+  o: ['M.26 .52 Q.06 .55 .07 .78 Q.1 1 .28 .99 Q.46 .97 .45 .74 Q.43 .52 .26 .52', .53],
+  p: ['M.08 .52 L.08 1.3 M.08 .66 Q.2 .48 .36 .56 Q.48 .7 .4 .88 Q.25 1.04 .08 .9', .52],
+  r: ['M.08 .52 L.08 1 M.08 .7 Q.18 .5 .38 .55', .42],
+  s: ['M.4 .56 Q.25 .46 .12 .56 Q.06 .68 .25 .75 Q.44 .82 .38 .94 Q.25 1.04 .08 .94', .48],
+  t: ['M.2 .25 L.2 .92 Q.22 1.02 .36 .96 M.05 .52 L.38 .5', .4]
+};
+function script(lines, x, y, size, leading = 1.5) {
+  return lines.map((line, row) => {
+    let cx = x;
+    return [...line].map(ch => {
+      if (!SCRIPT[ch]) { cx += size * .3; return ''; }
+      const [d, adv] = SCRIPT[ch], ox = cx, oy = y + row * size * leading;
+      cx += size * adv;
+      let i = 0;
+      return d.replace(/-?\d*\.?\d+/g, n => (i++ % 2 ? oy + n * size : ox + n * size).toFixed(1));
+    }).filter(Boolean).join(' ');
+  });
+}
+const NOTES = script(['car rental app'], 24, 40, 56);
 async function handwrite(pad, paths = HANDWRITING) {
   const svg = pad.querySelector('svg'), o = center(pad), r = pad.getBoundingClientRect(), k = editor.getBoundingClientRect().width / 1376;
   const at = q => ({ x: o.x - r.width / k / 2 + q.x, y: o.y - r.height / k / 2 + q.y });
@@ -1247,6 +1275,7 @@ function aiPanel({ title, top, pad = 200, actions }) {
       <div class="split"><span class="dis" data-ui="recognize">Recognize Handwriting</span><span class="lnk">Clear Sketch</span></div>
       <div class="tf">Describe the layout or change</div>
       <div class="acts">${actions}</div>
+      <p class="note">Sketch the screen and write what you want, on the canvas or here. Claude builds the finished design.</p>
       <p class="note">AI requests send your sketch, instructions and applicable selected-layer context to Claude.</p>
       <div class="split"><span class="lnk">AI Settings</span></div>
     </div></div>${img('resize-ic', 'resize')}`;
@@ -1338,7 +1367,7 @@ const STEPS = [
       pencil.classList.remove('down', 'hover');
       await wait(900);
     } },
-  { name: 'Sketch to UI', title: 'Sketch to UI', text: 'Lasso your sketch and choose Sketch to UI. Graphite turns the whole screen into an editable design, right beside the sketch.',
+  { name: 'Sketch to UI', title: 'Sketch to UI', text: 'Lasso your sketch, write what you want, and Claude builds the finished screen as editable layers, right beside your sketch.',
     setup() { setMode('draw'); setCamera(130, 150, .55); this.groups = inkSketch(); },
     async play() {
       const strokes = this.groups.flat(), bounds = [8, 4, 398, 760];
@@ -1353,8 +1382,11 @@ const STEPS = [
       m.classList.add('lasso');
       await pickMenu(m, 'Sketch to UI');
       const panel = aiPanel({ title: 'Sketch to UI', top: refRow(thumbSVG(bounds, strokes), 'Using your canvas selection'),
-        actions: '<span class="lnk">Find Library Match</span><span class="prim" data-ui="primary">Generate with AI</span>' });
-      await wait(1300);
+        actions: '<span class="lnk">Build Without AI</span><span class="prim" data-ui="primary">Generate with AI</span>' });
+      await wait(700);
+      // Write what you want: the notes go to Claude with the sketch.
+      await handwrite(panel.querySelector('.sketchpad'), NOTES);
+      await wait(400);
       await tapEl(panel.querySelector('[data-ui="primary"]'));
       setBusy(panel, true);
       // The generated screen, built hidden so it can be previewed, then placed beside the sketch.
