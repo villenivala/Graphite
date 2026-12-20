@@ -108,7 +108,7 @@ class Node {
       this.w = Math.round(this.el.offsetWidth); this.h = Math.round(this.el.offsetHeight);
       return;
     }
-    Object.assign(s, { width: this.w + 'px', height: this.h + 'px', background: this.kind === 'vector' ? '' : (this.image ? `url(${ASSET}${this.image}) center / cover no-repeat, ` : '') + (this.fill ? '#' + this.fill : 'transparent'),
+    Object.assign(s, { width: this.w + 'px', height: this.h + 'px', background: this.kind === 'vector' ? '' : (this.image ? `url(${ASSET}${this.image}) ${(this.focusX ?? .5) * 100}% ${(this.focusY ?? .5) * 100}% / ${this.zoom > 1 ? this.zoom * 100 + '% auto' : 'cover'} no-repeat, ` : '') + (this.fill ? '#' + this.fill : 'transparent'),
       borderRadius: this.kind === 'ellipse' ? '50%' : this.radius + 'px', border: this.stroke && this.kind !== 'vector' ? `${this.strokeW || 1}px solid #${this.stroke}` : '',
       boxShadow: this.shadow ? '0 8px 20px rgba(26,46,38,.16)' : '' });
     if (this.kind === 'vector') {
@@ -263,7 +263,7 @@ function renderTools() {
 }
 function renderOverlay(extra = '') {
   let html = '';
-  roots.filter(n => n.kind === 'frame').forEach(f => {
+  roots.filter(n => n.kind === 'frame' && n.el.style.visibility !== 'hidden').forEach(f => {
     const p = toScreen(f.ax, f.ay);
     html += `<div class="frame-label" style="left:${p.x}px;top:${p.y - 18}px">${f.name}</div>`;
   });
@@ -589,8 +589,7 @@ const SKETCH = [
   'M208 346 l173 -1 l0 143 l-173 0 Z M208 432 l173 -1 M223 449 l107 0 M223 468 l54 0',
   'M21 548 q83 -7 179 0 M21 568 l155 0',
   'M21 595 l172 0 l0 145 l-172 0 Z M21 682 l172 0 M41 700 l93 0 M41 719 l60 0',
-  'M208 595 l173 0 l0 145 l-173 0 Z M208 682 l173 0 M223 701 l101 0 M223 721 l64 0',
-  'M32 790 Q17 793 17 813 L17 827 Q18 846 41 847 L360 847 Q385 845 386 827 L384 811 Q382 790 361 791 Z M66 821 l17 0 M147 821 l18 0 M237 821 l18 0 M326 821 l18 0'
+  'M208 595 l173 0 l0 145 l-173 0 Z M208 682 l173 0 M223 701 l101 0 M223 721 l64 0'
 ];
 // Each subpath is one Pencil stroke. Strokes are resampled, given a slight hand wobble and an
 // overshoot, then drawn as a ribbon whose width follows a pressure curve (the app stores a width
@@ -1057,11 +1056,11 @@ function findPanel() {
   editor.append(el);
   return el;
 }
-async function handwrite(pad) {
+async function handwrite(pad, paths = HANDWRITING) {
   const svg = pad.querySelector('svg'), o = center(pad), r = pad.getBoundingClientRect(), k = editor.getBoundingClientRect().width / 1376;
   const at = q => ({ x: o.x - r.width / k / 2 + q.x, y: o.y - r.height / k / 2 + q.y });
   let seed = 300, tip = null;
-  for (const word of HANDWRITING) for (const d of word.match(/M[^M]*/g)) {
+  for (const word of paths) for (const d of word.match(/M[^M]*/g)) {
     const { pts, duration } = humanStroke(d.trim(), seed++, .35);
     pts.forEach(q => { q.w *= .8; });
     const start = at(pts[0]);
@@ -1207,9 +1206,117 @@ async function fillFromPhotos(n, photo, tile) {
   await wait(500);
 }
 
+// ---------------------------------------------------------------- v3: the whole-screen story
+// The screen Sketch to UI generates from the sketch: same sections, kit listing cards with photo slots.
+function roamUI() {
+  const phone = roam({ search: true, chips: 'done', popular: true });
+  const cards = [[20, 340], [208, 340], [20, 580], [208, 580]].map(([x, y]) => makeKit('Listing Card', phone, x, y));
+  [['Bay Cruiser', 'Tomorrow · 5 seats', '$64 / day'], ['Coastline SUV', 'Today · 7 seats', '$82 / day'],
+   ['Trail Wagon', 'Sat · 5 seats', '$71 / day'], ['Vista Electric', 'Sun · 4 seats', '$59 / day']]
+    .forEach((texts, i) => texts.forEach((str, j) => rename(cards[i].children[j + 1], str)));
+  T(phone, 20, 540, 'Available this weekend', 'Title');
+  return { phone, cards };
+}
+function rename(textNode, str) { textNode.text = str; textNode.name = str; textNode.apply(); }
+function thumbSVG(bounds, strokes) {
+  const [x0, y0, x1, y1] = bounds;
+  const svg = document.createElementNS(SVGNS, 'svg');
+  svg.setAttribute('class', 'thumb');
+  svg.setAttribute('viewBox', `${x0 - 6} ${y0 - 6} ${x1 - x0 + 12} ${y1 - y0 + 12}`);
+  strokes.forEach(g => { const c = g.cloneNode(true); c.classList.remove('picked'); svg.append(c); });
+  return svg;
+}
+// A scaled copy of a layer, the way the panel previews selections and results.
+function miniature(node, w, h, cls = '') {
+  const box = document.createElement('div');
+  box.className = cls;
+  const k = Math.min(w / node.w, h / node.h), c = node.el.cloneNode(true);
+  Object.assign(c.style, { left: (w - node.w * k) / 2 + 'px', top: (h - node.h * k) / 2 + 'px', transform: `scale(${k})`, transformOrigin: '0 0', opacity: 1, visibility: 'visible' });
+  box.style.position = 'relative'; box.style.overflow = 'hidden';
+  box.append(c);
+  return box;
+}
+// The floating AI panel in Sketch to UI (generate) and Draw a Change (change) modes (PencilPrompt.swift).
+function aiPanel({ title, top, pad = 200, actions }) {
+  const el = document.createElement('div');
+  el.className = 's2ui';
+  el.innerHTML = `<div class="grab"><i></i></div><div class="hdr"><span class="close">Close</span>${title}</div>
+    <div class="body"><div class="scroll">
+      <div class="top"></div>
+      <div class="sketchpad" style="height:${pad}px"><svg viewBox="0 0 396 ${pad}"></svg></div>
+      <div class="split"><span class="dis" data-ui="recognize">Recognize Handwriting</span><span class="lnk">Clear Sketch</span></div>
+      <div class="tf">Describe the layout or change</div>
+      <div class="acts">${actions}</div>
+      <p class="note">AI requests send your sketch, instructions and applicable selected-layer context to Claude.</p>
+      <div class="split"><span class="lnk">AI Settings</span></div>
+    </div></div>${img('resize-ic', 'resize')}`;
+  const slot = el.querySelector('.top');
+  top.forEach(part => slot.before(part));
+  slot.remove();
+  editor.append(el);
+  return el;
+}
+function refRow(thumb, label, line) {
+  const row = document.createElement('div');
+  row.className = 'ref';
+  row.append(thumb);
+  row.insertAdjacentHTML('beforeend', `<span>${label}</span>`);
+  if (!line) return [row];
+  const sel = document.createElement('div');
+  sel.className = 'sel-line'; sel.textContent = line;
+  return [sel, row];
+}
+function setBusy(panel, on) {
+  const scroll = panel.querySelector('.scroll');
+  scroll.classList.toggle('busy', on);
+  if (on) scroll.insertAdjacentHTML('afterbegin', '<div class="busy-row"><i class="spin"></i></div>');
+  else scroll.querySelector('.busy-row')?.remove();
+}
+function showResult(panel, name, node, actions) {
+  const scroll = panel.querySelector('.scroll');
+  scroll.innerHTML = `<div class="res-title">${name}</div><div class="acts">${actions}</div>`;
+  const prev = miniature(node, 396, 260, 'prev');
+  scroll.firstChild.after(prev);
+  scroll.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220 });
+}
+async function closePanel(panel) {
+  panel.classList.add('out');
+  await wait(220);
+  panel.remove();
+}
+const CHANGE_INK = ['M62 150 L74 112 L86 150 L54 126 L94 126 Z', 'M136 110 L116 144 L142 144', 'M131 120 L131 160', 'M152 157 L153 160',
+  'M180 128 Q181 111 168 113 Q157 117 159 130 Q163 141 180 134 L178 160'];
+function ratingBadge(card) {
+  const f = insert(new Node('frame', 'Rating', 14, 14, 56, 22, { fill: 'FFFFFF', radius: 11 }), card);
+  kitLabel(f, '★ 4.9', 9, 3, 12);
+  return f;
+}
+function cropHUD() {
+  const el = document.createElement('div');
+  el.className = 'crop-hud';
+  el.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="#6a58f0" stroke-width="2" stroke-linecap="round"><path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14"/></svg>Drag to move · Pinch to zoom<span class="done" data-ui="crop-done">Done</span>`;
+  editor.append(el);
+  return el;
+}
+async function pinchOut(p, from, to, ms, onT) {
+  const second = touch.cloneNode();
+  second.classList.add('second');
+  editor.append(second);
+  [touch, second].forEach(t => t.classList.add('down', 'press'));
+  await tween(ms, t => {
+    const d = from + (to - from) * t;
+    place(touch, { x: p.x - d, y: p.y - d * .35 }); place(second, { x: p.x + d, y: p.y + d * .35 });
+    onT(t);
+  });
+  await wait(90);
+  touch.classList.remove('down', 'press');
+  second.remove();
+  await wait(120);
+}
+
 const screenFrame = () => roots.find(n => n.name === 'Roam');
 const STEPS = [
-  { name: 'Sketch', title: 'Sketch', text: 'Rough out a screen with Apple Pencil, then hold at the end of a stroke and Shape Assist turns it into a clean shape.',
+  { name: 'Sketch', title: 'Sketch', text: 'Rough out a whole screen with Apple Pencil. Hold at the end of a stroke and Shape Assist snaps it into a clean shape.',
     setup() { editor.dataset.mode = 'draw'; setModeImages('draw'); setCamera(531, 140, .78); },
     async play() {
       let seed = 1;
@@ -1231,46 +1338,50 @@ const STEPS = [
       pencil.classList.remove('down', 'hover');
       await wait(900);
     } },
-  { name: 'Sketch to UI', title: 'Sketch to UI', text: 'Lasso part of your sketch and choose Sketch to UI. Graphite finds the matching component and places an editable version beside it.',
-    setup() { setMode('draw'); setCamera(330, 112, .86); this.groups = inkSketch(); },
+  { name: 'Sketch to UI', title: 'Sketch to UI', text: 'Lasso your sketch and choose Sketch to UI. Graphite turns the whole screen into an editable design, right beside the sketch.',
+    setup() { setMode('draw'); setCamera(130, 150, .55); this.groups = inkSketch(); },
     async play() {
-      const strokes = this.groups[3], bounds = [17, 154, 385, 211];
+      const strokes = this.groups.flat(), bounds = [8, 4, 398, 760];
       await wait(500);
       await pickDrawTool('lasso');
-      await lasso(201, 183, 206, 47);
+      await lasso(203, 382, 232, 418);
       strokes.forEach(g => g.classList.add('picked'));
       lassoBounds = bounds; renderOverlay();
       await wait(380);
-      const b = toScreen(bounds[0], bounds[3]), w = (bounds[2] - bounds[0]) * CAM.s;
-      const m = openMenu([{ label: 'Draw a Change' }, { label: 'Sketch to UI' }], { left: b.x + w / 2 - 139, top: b.y + 14, origin: '50% 0' });
+      const at = toScreen(bounds[2], bounds[1] + 150);
+      const m = openMenu([{ label: 'Draw a Change' }, { label: 'Sketch to UI' }], { left: at.x + 18, top: at.y, origin: '0 0' });
       m.classList.add('lasso');
       await pickMenu(m, 'Sketch to UI');
-      const panel = promptPanel(bounds, strokes);
-      await wait(1400);
-      const find = panel.querySelector('[data-ui="find"]');
-      await tapEl(find, { after: () => find.classList.add('active') });
-      find.classList.remove('active');
-      const scroll = showLibrary(panel);
-      await wait(200);
-      scroll.style.transform = 'translateY(-250px)';
+      const panel = aiPanel({ title: 'Sketch to UI', top: refRow(thumbSVG(bounds, strokes), 'Using your canvas selection'),
+        actions: '<span class="lnk">Find Library Match</span><span class="prim" data-ui="primary">Generate with AI</span>' });
       await wait(1300);
-      const row = panel.querySelector('[data-ins="Search Bar"]');
-      await tapEl(row, { after: () => row.classList.add('active') });
-      panel.classList.add('out');
-      await wait(220);
-      panel.remove();
+      await tapEl(panel.querySelector('[data-ui="primary"]'));
+      setBusy(panel, true);
+      // The generated screen, built hidden so it can be previewed, then placed beside the sketch.
+      const { phone } = roamUI();
+      phone.x = bounds[2] + 40; phone.y = bounds[1]; phone.apply();
+      phone.el.style.visibility = 'hidden';
+      await wait(2200);
+      setBusy(panel, false);
+      showResult(panel, 'Roam – Home', phone, '<span class="lnk pad0">Edit Request</span><span class="prim" data-ui="insert">Insert Design</span>');
+      await wait(1900);
+      await tapEl(panel.querySelector('[data-ui="insert"]'));
+      await closePanel(panel);
       strokes.forEach(g => g.classList.remove('picked'));
       lassoBounds = null;
       setMode('design'); setDrawTool('pencil');
-      const node = makeKit('Search Bar', null, bounds[2] + 40, bounds[1]);
-      node.el.style.opacity = 0;
-      select(node);
-      await tween(300, t => { node.el.style.opacity = t; });
-      node.el.style.opacity = '';
+      const parts = [...phone.children].sort((a, b) => a.y - b.y);
+      parts.forEach(c => { c.el.style.opacity = 0; });
+      phone.el.style.visibility = '';
+      select(phone);
+      for (const c of parts) { tween(260, t => { c.el.style.opacity = t; }).then(() => { c.el.style.opacity = ''; }); await wait(70); }
+      await wait(400);
+      const { x, y, s } = CAM;
+      await tween(800, t => { setCamera(x + (300 - x) * t, y + (92 - y) * t, s + (.88 - s) * t); renderOverlay(); });
       await wait(2200);
     } },
-  { name: 'Handwriting', title: 'Write to find', text: 'Write the component you need with Apple Pencil. Graphite reads your handwriting, finds it in the UI Kit and drops it into the selected frame.',
-    setup() { sketchFrame(); roam({ search: true, chips: 'done', popular: true, cards: 1 }); setCamera(470, 84, .92); },
+  { name: 'Write to find', title: 'Write to find', text: 'Missing something? Write it with Apple Pencil. Graphite reads your handwriting and drops the component into the selected frame.',
+    setup() { sketchFrame(); roamUI(); setCamera(470, 84, .92); },
     async play() {
       const phone = screenFrame();
       await tap(toScreen(phone.ax + 300, phone.ay + 640), { after: () => select(phone) });
@@ -1305,28 +1416,43 @@ const STEPS = [
       await dragNode(bar, 71, 806);
       await wait(1600);
     } },
-  { name: 'Type', title: 'Type', text: 'Add text, then style it with type presets so headings and labels stay consistent.',
-    setup() { sketchFrame(); roam({ header: 'logo' }); setCamera(610, 130, 1.05); },
+  { name: 'Draw a Change', title: 'Draw a Change', text: 'Circle part of your design and sketch the change. Preview it, then apply it as one undoable edit.',
+    setup() { sketchFrame(); const { phone } = roamUI(); makeKit('Tab Bar', phone, 71, 806); setCamera(470, 84, .92); },
     async play() {
-      const phone = screenFrame();
-      await addText(phone, 20, 76, 'Find your next ride', { preset: 'Display' });
-      await addText(phone, 20, 124, 'Local cars for whatever’s next.', { preset: 'Body', color: C.muted });
-      await tap({ x: 1066, y: 880 }, { after: () => select([]) });
-    } },
-  { name: 'Shapes', title: 'Shapes', text: 'Draw a shape, round its corners from the selection toolbar, and set exact colors in the inspector.',
-    setup() { sketchFrame(); roam(); setCamera(610, 130, 1.05); },
-    async play() {
-      const phone = screenFrame();
-      const search = await drawShape('rect', phone, 20, 162, 362, 54);
-      await setRadius(search, 16);
-      await setFill(search, C.white);
-      await tapEl(fieldEl('addStroke'), { after: () => { search.stroke = 'DDE5DD'; search.apply(); renderAll(); } });
-      await wait(140);
-      const go = await drawShape('rect', phone, 290, 169, 84, 40);
-      await setRadius(go, 12);
-      await setFill(go, C.teal);
-      await addText(phone, 305, 180, 'Search', { preset: 'Label', color: C.white });
-      await tap({ x: 1066, y: 880 }, { after: () => select([]) });
+      const phone = screenFrame(), card = phone.children.find(c => c.name === 'Listing Card');
+      await tapEl(ui('draw'), { after: () => setMode('draw') });
+      await wait(400);
+      await pickDrawTool('lasso');
+      await lasso(card.ax + card.w / 2, card.ay + card.h / 2, card.w * .66, card.h * .64);
+      select(card, { float: false });
+      await wait(380);
+      const at = toScreen(card.ax + card.w, card.ay + card.h * .3);
+      const m = openMenu([{ label: 'Draw a Change' }, { label: 'Sketch to UI' }], { left: at.x + 18, top: at.y, origin: '0 0' });
+      m.classList.add('lasso');
+      await pickMenu(m, 'Draw a Change');
+      const panel = aiPanel({ title: 'Draw a Change', top: refRow(miniature(card, 84, 56, 'thumb'), 'Selected layers', 'Selected layer: Listing Card'),
+        actions: '<span class="prim" data-ui="primary">Preview Change</span>' });
+      await wait(900);
+      await handwrite(panel.querySelector('.sketchpad'), CHANGE_INK);
+      await wait(300);
+      await tapEl(panel.querySelector('[data-ui="primary"]'));
+      setBusy(panel, true);
+      const badge = ratingBadge(card);
+      const preview = card.el.cloneNode(true);
+      remove(badge);
+      await wait(2000);
+      setBusy(panel, false);
+      showResult(panel, 'Listing Card', { el: preview, w: card.w, h: card.h },
+        '<span class="lnk pad0">Edit Request</span><span class="lnk" data-ui="apply">Apply to Frame</span><span class="prim">Insert Variation</span>');
+      await wait(1800);
+      const apply = panel.querySelector('[data-ui="apply"]');
+      await tapEl(apply, { after: () => apply.classList.add('active') });
+      await closePanel(panel);
+      setMode('design'); setDrawTool('pencil');
+      const applied = ratingBadge(card);
+      applied.el.animate([{ opacity: 0, transform: 'scale(.8)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' });
+      select(card);
+      await wait(2400);
     } },
   { name: 'Auto layout', title: 'Auto layout', text: 'Wrap layers in auto layout. Change the gap or edit a label, and the row reflows on its own.',
     setup() { sketchFrame(); roam({ search: true, chips: 'loose' }); setCamera(440, 85, 1.5); },
@@ -1357,53 +1483,35 @@ const STEPS = [
       await wait(300);
       await tap({ x: 1068, y: 900 }, { after: () => select([]) });
     } },
-  { name: 'UI kit', title: 'UI kit', text: 'Insert ready-made components from the Graphite UI Kit. They land in the selected frame as layers you can edit.',
-    setup() { sketchFrame(); roam({ search: true, chips: 'done', popular: true }); setCamera(560, 96, 1); },
-    async play() {
-      const phone = screenFrame(), empty = () => toScreen(phone.ax + 300, phone.ay + 640);
-      await tap(empty(), { after: () => select(phone) });
-      await wait(300);
-      await tapEl(ui('tab-assets'), { after: () => setPanelTab('assets') });
-      await wait(600);
-      const first = await insertFromKit('Listing Card');
-      await dragNode(first, 20, 340);
-      await tap(empty(), { after: () => select(phone) });
-      await wait(200);
-      const second = await insertFromKit('Listing Card');
-      await dragNode(second, 208, 340);
-      await wait(300);
-      await tapEl(ui('tab-layers'), { after: () => setPanelTab('layers') });
-      await wait(1600);
-    } },
-  { name: 'Photos', title: 'Photos', text: 'Fill any shape with a photo from your library. The photo stays a fill, so you can crop it or swap it later.',
+  { name: 'Photos', title: 'Photos', text: 'Fill the listings with photos from your library, then double-tap a photo to crop it right on the canvas.',
     setup() {
       sketchFrame();
-      const phone = roam({ search: true, chips: 'done', popular: true });
-      makeKit('Listing Card', phone, 20, 340); makeKit('Listing Card', phone, 208, 340);
-      setCamera(560, 96, 1);
+      const { phone, cards } = roamUI();
+      makeKit('Tab Bar', phone, 71, 806);
+      ['photo-trail.jpg', 'photo-vista.jpg'].forEach((photo, i) => { cards[i + 2].children[0].image = photo; cards[i + 2].children[0].apply(); });
+      setCamera(560, 70, .92);
     },
     async play() {
       const [a, b] = screenFrame().children.filter(c => c.name === 'Listing Card');
       await deepSelect(a.children[0]);
       await fillFromPhotos(a.children[0], 'photo-bay.jpg', [533, 215]);
-      await retype(a.children[1], 'Bay Cruiser');
-      await deepSelect(b.children[0]);
-      await fillFromPhotos(b.children[0], 'photo-coast.jpg', [442, 215]);
-      await retype(b.children[1], 'Coastline SUV');
-      await tap({ x: 1040, y: 900 }, { after: () => select([]) });
-      await wait(1400);
-    } },
-  { name: 'Reuse', title: 'Duplicate and adapt', text: 'Duplicate and customize the listings, then build the tab bar to finish the screen.',
-    setup() { sketchFrame(); roam({ search: true, chips: 'done', popular: true, cards: 1 }); setCamera(560, 60, 1); },
-    async play() {
-      const phone = screenFrame();
-      await finishRoam(phone, phone.children.at(-1));
+      const photo = b.children[0];
+      await deepSelect(photo);
+      await fillFromPhotos(photo, 'photo-coast.jpg', [442, 215]);
+      // Double-tap the image fill to crop it on the canvas.
+      const mid = () => toScreen(photo.ax + photo.w / 2, photo.ay + photo.h / 2);
+      let hud;
+      await doubleTap(mid(), () => { hud = cropHUD(); });
+      await wait(500);
+      await pinchOut(mid(), 14, 54, 700, t => { photo.zoom = 1 + .6 * t; photo.apply(); });
+      await wait(200);
+      const start = mid();
+      await drag(start, { x: start.x - 26, y: start.y }, 520, t => { photo.focusX = .5 + .32 * t; photo.apply(); });
+      await wait(300);
+      await tapEl(ui('crop-done'), { after: () => hud.remove() });
       await tap({ x: 1040, y: 900 }, { after: () => select([]) });
       const { x, y, s } = CAM;
-      await tween(650, t => {
-        setCamera(x + (650 - x) * t, y + (132 - y) * t, s + (.82 - s) * t);
-        renderOverlay();
-      });
+      await tween(800, t => { setCamera(x + (704 - x) * t, y + (92 - y) * t, s + (.88 - s) * t); renderOverlay(); });
       window.__walkthrough.built = clock;
       await wait(2800);
     } }
