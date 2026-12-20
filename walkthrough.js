@@ -1060,7 +1060,7 @@ let jumpTo = null;
 // one and nothing below it moves; switching is a crossfade.
 function buildStepUI() {
   caption.classList.add('stack');
-  caption.innerHTML = STEPS.map(st => `<div class="copy"><h2>${st.title}</h2><p>${st.text}</p></div>`).join('');
+  caption.innerHTML = STEPS.map(st => `<div class="copy"><p>${st.text}</p></div>`).join('');
   const nav = document.querySelector('.steps');
   if (!nav) return;
   nav.innerHTML = STEPS.map(st => `<button type="button">${st.name}</button>`).join('');

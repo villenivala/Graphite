@@ -36,14 +36,15 @@
   .chapter-copy { transition: opacity .22s ease; }
   .chapter-copy.is-changing { opacity: 0; }
   .chapter-copy.stack { display: grid; }
+  .chapter-copy.stack p { margin-top: 0; }
   .chapter-copy.stack .copy { grid-area: 1 / 1; opacity: 0; transform: translateY(6px); transition: opacity .35s ease, transform .45s cubic-bezier(.2,.7,.2,1); pointer-events: none; }
   .chapter-copy.stack .copy.on { opacity: 1; transform: none; transition-delay: .12s; pointer-events: auto; }
-  .steps { position: relative; margin-top: 26px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+  .steps { position: relative; margin: -5px 0 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
   .steps button { border: 0; background: none; padding: 5px 0; font: inherit; font-size: 14px; font-weight: 500; color: #9aa0bb; cursor: pointer; transition: color .3s ease; }
   .steps button.on { color: #2a2f45; }
   .steps button:hover { color: #454798; }
   @media (max-width: 760px) {
-    .steps { flex-direction: row; flex-wrap: wrap; gap: 4px 16px; margin-top: 16px; }
+    .steps { flex-direction: row; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 8px; }
     .intro { padding-top: 52px; padding-bottom: 28px; }
     .walkthrough { grid-template-columns: 1fr; gap: 20px; padding-top: 12px; padding-bottom: 55px; }
     .chapter { grid-row: 1; max-width: 420px; }
@@ -59,11 +60,10 @@
 
   <section class="walkthrough" aria-label="Graphite design walkthrough">
     <div class="chapter">
+      <nav class="steps" aria-label="Showcase steps"></nav>
       <div class="chapter-copy">
-        <h2>Sketch</h2>
         <p>Rough out the search, filters, and listings with Pencil.</p>
       </div>
-      <nav class="steps" aria-label="Showcase steps"></nav>
     </div>
     <div class="ipad">
       <div class="screen" aria-hidden="true"><div class="editor" id="editor" data-flow="steps"></div></div>
