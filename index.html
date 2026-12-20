@@ -16,12 +16,7 @@
     overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
   }
-  .mono, .label {
-    font-family: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
-    font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: #8a8fb5;
-  }
-  .intro { padding: 96px 7vw 72px; }
-  .intro .label { padding-top: 12px; }
+  .intro { padding: 96px 7vw 48px; }
   .intro h1 {
     max-width: 1020px;
     font-size: clamp(22px, 2.6vw, 34px);
@@ -31,157 +26,56 @@
     color: #8a90ad;
   }
   .intro h1 strong { color: #2a2f45; font-weight: 400; }
-  .section { padding: 40px 4vw 140px 7vw; }
-  .head { display: grid; grid-template-columns: 1fr 2fr; gap: 40px; margin-bottom: 48px; padding-right: 7vw; }
-  .head h2 { font-size: clamp(28px, 3.4vw, 46px); font-weight: 300; letter-spacing: -0.035em; grid-column: 1; }
-  .playlist-link { grid-column: 2; grid-row: 1; align-self: end; justify-self: end; color: #4a3ab2; text-underline-offset: .2em; }
-  .head .label { grid-column: 1; margin-bottom: 14px; }
-  .stage { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 560px); gap: 6vw; align-items: center; padding-right: 3vw; }
-  .steps { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; max-width: 360px; }
-  .step { position: relative; padding: 18px 20px 20px; border-radius: 18px; cursor: pointer; transition: background .4s ease, opacity .4s ease; opacity: .55; }
-  .step:hover { opacity: .8; }
-  .step.active { opacity: 1; background: rgba(255,255,255,.55); box-shadow: 0 10px 30px -18px rgba(90,100,170,.45); }
-  .step .num { display: block; margin-bottom: 8px; }
-  .step h3 { font-size: 20px; font-weight: 400; letter-spacing: -0.02em; color: #2a2f45; margin-bottom: 6px; }
-  .step p { font-size: 15px; line-height: 1.5; color: #5d6385; }
-  .step .bar { position: absolute; left: 20px; right: 20px; bottom: 8px; height: 2px; border-radius: 1px; background: rgba(120,130,190,.18); overflow: hidden; opacity: 0; transition: opacity .3s; }
-  .step.active .bar { opacity: 1; }
-  .step .bar i { display: block; height: 100%; width: 0; background: #6a58f0; }
-  .step button { all: unset; position: absolute; inset: 0; border-radius: 18px; }
-  .step button:focus-visible { outline: 2px solid #6a58f0; outline-offset: 2px; }
-  .ipad {
-    width: 100%;
-    max-width: 560px;
-    background: #fbfbff;
-    border-radius: 38px;
-    padding: 18px;
-    border: 1px solid rgba(255,255,255,.9);
-    box-shadow: 0 40px 90px -30px rgba(90, 100, 170, .35), 0 0 0 1px rgba(120,130,190,.15);
-    position: relative;
-    border-top-right-radius: 38px;
+  .walkthrough { display: grid; grid-template-columns: minmax(150px, 250px) minmax(0, 1fr); align-items: center; gap: clamp(24px, 4vw, 64px); max-width: 1540px; margin: auto; padding: 18px 5vw 90px; }
+  .chapter { max-width: 250px; }
+  .chapter h2 { font-size: clamp(23px, 2.5vw, 34px); font-weight: 500; letter-spacing: -.04em; }
+  .chapter p { margin-top: 10px; font-size: 15px; line-height: 1.55; color: #555c7b; }
+  .chapter-copy { transition: opacity .22s ease; }
+  .chapter-copy.is-changing { opacity: 0; }
+  .chapter button { border: 0; background: none; padding: 0; margin-top: 18px; color: #454798; font: inherit; font-size: 13px; text-decoration: underline; text-underline-offset: .24em; cursor: pointer; }
+  @media (max-width: 760px) {
+    .intro { padding: 52px 6vw 28px; }
+    .walkthrough { grid-template-columns: 1fr; gap: 20px; padding: 12px 5vw 55px; }
+    .chapter { grid-row: 2; max-width: 420px; }
   }
-  .ipad::before {
-    content: ""; position: absolute; top: 8px; left: 50%;
-    width: 5px; height: 5px; border-radius: 50%; background: #c9cde6;
-  }
-  .screen { width: 100%; aspect-ratio: 3 / 4; background: linear-gradient(160deg,#f3f1fc,#eef5fc); border-radius: 22px; overflow: hidden; position: relative; }
-  .screen video { width: 100%; height: 100%; object-fit: contain; display: block; }
-  .screen video { position: absolute; inset: 0; opacity: 0; transition: opacity .32s ease; }
-  .screen video.on { opacity: 1; }
-  @media (prefers-reduced-motion: reduce) { .screen video { transition: none; } }
-  .placeholder {
-    height: 100%; display: grid; place-items: center; text-align: center;
-    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-    font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: #a3a8c8;
-  }
-  .home-bar {
-    position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
-    width: 15%; height: 3px; border-radius: 2px; background: #2a2f45; opacity: .6; z-index: 2;
-  }
-  @media (max-width: 800px) {
-    .intro, .head { grid-template-columns: 1fr; gap: 16px; padding-left: 24px; padding-right: 24px; }
-    .intro { padding-top: 56px; padding-bottom: 40px; }
-    .section { padding: 16px 16px 80px 24px; }
-    .head { padding-left: 0; }
-    .playlist-link { grid-column: 1; grid-row: 2; justify-self: start; }
-    .ipad { border-radius: 22px; padding: 10px; }
-    .stage { grid-template-columns: 1fr; gap: 28px; padding-right: 8px; }
-    .steps { max-width: none; order: 2; }
-    .step { padding: 14px 16px 18px; }
-    .screen { border-radius: 13px; }
-  }
+  @media (prefers-reduced-motion: reduce) { .chapter-copy { transition: none; } }
 </style>
+<link rel="stylesheet" href="walkthrough.css">
 </head>
 <body>
   <header class="intro">
     <h1><strong>Meet Graphite,</strong> a fresh way to design interfaces on iPad. Sketch freely with Apple Pencil and turn rough concepts into fully functional UI designs. Step away from your desk and rediscover the joy of creative experimentation.</h1>
   </header>
 
-  <section class="section">
-    <div class="head">
-      <h2>Design Rental Explorer.</h2>
-      <a class="playlist-link" href="?demo=original">Watch the original demos</a>
+  <section class="walkthrough" aria-label="Graphite design walkthrough">
+    <div class="chapter">
+      <div class="chapter-copy">
+        <h2>Sketch</h2>
+        <p>Rough out the search, filters, and listings with Pencil.</p>
+      </div>
+      <button type="button" class="playback">Pause walkthrough</button>
     </div>
-    <div class="stage">
-      <ol class="steps" aria-label="What the demo shows">
-        <li class="step active" data-i="0"><span class="mono num">01 · Build</span><h3>Build out the listings</h3><p>Duplicate an editable car card, place it in the second column, then round the corners and add a soft shadow.</p><span class="bar"><i></i></span><button aria-label="Play part 1: Build" aria-current="true"></button></li>
-        <li class="step" data-i="1"><span class="mono num">02 · Finish</span><h3>Refine and export</h3><p>Give the section heading a type preset, then export the finished rental screen as a PNG.</p><span class="bar"><i></i></span><button aria-label="Play part 2: Finish"></button></li>
-      </ol>
-      <div class="ipad">
-        <div class="screen">
-          <video class="on" src="rental-build.mp4" poster="rental-build.jpg" muted playsinline preload="auto" aria-label="Duplicate and style a listing in Rental Explorer"></video>
-          <video src="rental-finish.mp4" poster="rental-finish.jpg" muted playsinline preload="auto" aria-label="Refine typography and export the finished Rental Explorer screen"></video>
+    <div class="ipad">
+      <div class="screen" aria-hidden="true">
+        <div class="editor" data-chapter="sketch">
+          <div class="top">
+            <div class="filename">Roam <span>Page 1</span></div>
+            <div class="modes"><span class="design-mode">↖ Design</span><span class="draw-mode">✎ Draw</span></div>
+            <div class="viewport-controls">↶ &nbsp; ↷ &nbsp; 94% &nbsp; •••</div>
+          </div>
+          <div class="desk">
+            <svg class="drawing" viewBox="0 0 402 874" fill="none" stroke="#424c54" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"></svg>
+            <div class="artboard"></div>
+          </div>
+          <aside class="layers"><h3>Layers</h3><div class="panel-row">Page 1</div><div class="layer-list"></div></aside>
+          <aside class="inspector"><h3>Design</h3><div class="panel-row">Position</div><div class="fields"><span>X&nbsp; 0</span><span>Y&nbsp; 0</span></div><div class="panel-row">Size</div><div class="fields"><span>W&nbsp; 402</span><span>H&nbsp; 874</span></div><div class="panel-row">Appearance</div><div class="fields"><span>Radius</span><span>Opacity</span></div><div class="panel-row">Fill</div><div class="fields"><span>◻ FCFBF6</span><span>100%</span></div></aside>
+          <div class="tools sketch-tools"><span>✎</span><span>▰</span><span>◇</span><span class="swatch"></span><span class="swatch mint"></span></div>
+          <div class="tools design-tools"><span>↖</span><span>#</span><span>▢</span><span>◇</span><span>Aa</span></div>
           <div class="home-bar"></div>
         </div>
       </div>
     </div>
   </section>
-  <template id="original-steps">
-        <li class="step active" data-i="0"><span class="mono num">01 · Sketch</span><h3>Rough it out with Pencil</h3><p>Draw a quick wireframe of a phone screen. Shape Assist turns a wobbly circle into a clean one.</p><span class="bar"><i></i></span><button aria-label="Play part 1: Sketch" aria-current="true"></button></li>
-        <li class="step" data-i="1"><span class="mono num">02 · Build</span><h3>Build with editable layers</h3><p>Add a column grid, draw a card inside the phone frame and refine its size and styling in the inspector.</p><span class="bar"><i></i></span><button aria-label="Play part 2: Build"></button></li>
-        <li class="step" data-i="2"><span class="mono num">03 · Ship</span><h3>Add type and export</h3><p>Set the headline, then export the finished screen as a PNG, ready to share.</p><span class="bar"><i></i></span><button aria-label="Play part 3: Ship"></button></li>
-      </template>
-  <template id="original-videos">
-          <video class="on" src="clip1-sketch.mp4" poster="clip1-sketch.jpg" muted playsinline preload="auto" aria-label="Demo part 1: sketching a phone screen with Apple Pencil"></video>
-          <video src="clip2-build.mp4" poster="clip2-build.jpg" muted playsinline preload="auto" aria-label="Demo part 2: building the screen as real layers"></video>
-          <video src="clip3-ship.mp4" poster="clip3-ship.jpg" muted playsinline preload="auto" aria-label="Demo part 3: adding text and exporting"></video>
-  </template>
-  <script>
-  (() => {
-    if (new URLSearchParams(location.search).get('demo') === 'original') {
-      document.querySelector('.head h2').textContent = 'From sketch to screen.';
-      const link = document.querySelector('.playlist-link');
-      link.href = '?';
-      link.textContent = 'Watch Rental Explorer';
-      document.querySelector('.steps').replaceChildren(document.querySelector('#original-steps').content.cloneNode(true));
-      const screen = document.querySelector('.screen');
-      screen.querySelectorAll('video').forEach(video => video.remove());
-      screen.prepend(document.querySelector('#original-videos').content.cloneNode(true));
-    }
-    const vids = [...document.querySelectorAll('.screen video')];
-    const steps = [...document.querySelectorAll('.step')];
-    const buttons = steps.map(s => s.querySelector('button'));
-    const bars = steps.map(s => s.querySelector('.bar i'));
-    let cur = 0;
-    let request = 0;
-    let requested = 0;
-    let visible = false;
-    async function show(i) {
-      const version = ++request;
-      const prev = vids[cur];
-      const next = (i + vids.length) % vids.length;
-      requested = next;
-      const v = vids[next];
-      v.currentTime = 0;
-      if (visible) {
-        try { await v.play(); } catch { /* The poster remains available. */ }
-      }
-      if (version !== request) {
-        if (next !== requested && next !== cur) v.pause();
-        return;
-      }
-      cur = next;
-      if (!visible) v.pause();
-      vids.forEach(x => x.classList.toggle('on', x === v));
-      steps.forEach((s, k) => {
-        s.classList.toggle('active', k === cur);
-        buttons[k].setAttribute('aria-current', k === cur ? 'true' : 'false');
-      });
-      bars.forEach(b => b.style.width = '0');
-      if (prev !== v) prev.pause();
-    }
-    vids.forEach((v, k) => {
-      v.addEventListener('ended', () => { if (k === cur) show(cur + 1); });
-      v.addEventListener('timeupdate', () => { if (k === cur && v.duration) bars[k].style.width = (100 * v.currentTime / v.duration) + '%'; });
-    });
-    buttons.forEach((button, k) => button.addEventListener('click', () => show(k)));
-    const io = new IntersectionObserver(es => es.forEach(e => {
-      const v = vids[cur];
-      visible = e.isIntersecting;
-      if (visible) v.play().catch(() => {}); else vids.forEach(video => video.pause());
-    }), { threshold: 0.25 });
-    io.observe(document.querySelector('.ipad'));
-  })();
-  </script>
+  <script src="walkthrough.js" defer></script>
 </body>
 </html>
