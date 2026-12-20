@@ -31,7 +31,7 @@
 /* Canvas */
 .canvas { position: absolute; inset: 0; }
 .ink { position: absolute; left: 0; top: 0; width: 1376px; height: 1032px; overflow: visible; pointer-events: none; }
-.ink path { fill: none; stroke: #8e8e95; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.ink path { fill: #8a8a91; fill-opacity: .94; }
 .world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .node { position: absolute; box-sizing: border-box; }
 .node.frame { overflow: hidden; }
@@ -164,6 +164,7 @@
 .touch.down.press { transform: scale(.86); background: rgba(40,40,52,.32); }
 .pencil { position: absolute; left: 0; top: 0; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: #3a3a40; box-shadow: 0 0 0 5px rgba(106,88,240,.16); z-index: 20; opacity: 0; transition: opacity .12s; }
 .pencil.down { opacity: 1; }
+.pencil.hover { opacity: .45; transform: scale(.8); box-shadow: 0 0 0 3px rgba(106,88,240,.12); }
 
 @media (prefers-reduced-motion: reduce) {
   .editor *, .editor *::after { transition: none !important; animation: none !important; }

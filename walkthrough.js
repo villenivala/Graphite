@@ -550,26 +550,96 @@ const SKETCH = [
   'M208 595 l173 0 l0 145 l-173 0 Z M208 682 l173 0 M223 701 l101 0 M223 721 l64 0',
   'M32 790 Q17 793 17 813 L17 827 Q18 846 41 847 L360 847 Q385 845 386 827 L384 811 Q382 790 361 791 Z M66 821 l17 0 M147 821 l18 0 M237 821 l18 0 M326 821 l18 0'
 ];
-async function sketch() {
-  await wait(700);
-  for (const d of SKETCH) {
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('d', d);
-    path.setAttribute('vector-effect', 'non-scaling-stroke');
-    inkLayer.append(path);
-    const length = path.getTotalLength();
-    path.style.strokeDasharray = `${length} ${length}`;
-    path.style.strokeDashoffset = length;
-    pencil.classList.add('down');
-    await tween(Math.min(900, 260 + length * .32), t => {
-      path.style.strokeDashoffset = length * (1 - t);
-      const pt = path.getPointAtLength(length * t);
-      place(pencil, toScreen(pt.x, pt.y));
-    }, t => t);
-    pencil.classList.remove('down');
-    insert(new Node('vector', `Pencil ${roots.length + 1}`, 0, 0, 0, 0, { ink: true }), null);
-    await wait(170);
+// Each subpath is one Pencil stroke. Strokes are resampled, given a slight hand wobble and an
+// overshoot, then drawn as a ribbon whose width follows a pressure curve (the app stores a width
+// per ink point too). Speed varies along the stroke: it accelerates, slows into corners and
+// eases out, and the Pencil hovers between strokes.
+const random = seed => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+function sampleStroke(d) {
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', d);
+  inkLayer.append(path);
+  const length = path.getTotalLength(), count = Math.max(3, Math.ceil(length / 2.5)), pts = [];
+  for (let i = 0; i <= count; i++) { const q = path.getPointAtLength(length * i / count); pts.push([q.x, q.y]); }
+  path.remove();
+  return { pts, closed: /z\s*$/i.test(d) };
+}
+function humanStroke(d, seed) {
+  const rand = random(seed * 7919 + 13);
+  let { pts, closed } = sampleStroke(d);
+  if (closed) pts = pts.concat(pts.slice(1, 3 + Math.floor(rand() * 2)));          // run past the start
+  else {
+    const [a, b] = [pts[pts.length - 2], pts[pts.length - 1]], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const over = 2 + rand() * 4;
+    pts.push([b[0] + (b[0] - a[0]) / len * over, b[1] + (b[1] - a[1]) / len * over]);
   }
+  const [a1, a2, l1, l2, p1, p2] = [.7 + rand() * .7, .3 + rand() * .4, 34 + rand() * 30, 9 + rand() * 6, rand() * 6.3, rand() * 6.3];
+  const out = [];
+  let s = 0;
+  for (let i = 0; i < pts.length; i++) {
+    if (i) s += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    const prev = pts[Math.max(0, i - 1)], next = pts[Math.min(pts.length - 1, i + 1)];
+    const tl = Math.hypot(next[0] - prev[0], next[1] - prev[1]) || 1;
+    const nx = -(next[1] - prev[1]) / tl, ny = (next[0] - prev[0]) / tl;
+    const off = a1 * Math.sin(s / l1 + p1) + a2 * Math.sin(s / l2 + p2);
+    out.push({ x: pts[i][0] + nx * off, y: pts[i][1] + ny * off, s, nx, ny });
+  }
+  const total = s, vmax = 2.7 + rand() * .6;   // world units per ms at full speed
+  let time = 0;
+  out.forEach((q, i) => {
+    let turn = 0;
+    if (i > 0 && i < out.length - 1) {
+      const a = Math.atan2(q.y - out[i - 1].y, q.x - out[i - 1].x), b = Math.atan2(out[i + 1].y - q.y, out[i + 1].x - q.x);
+      turn = Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a)));
+    }
+    const v = vmax * Math.min(1, .3 + q.s / 22) * Math.min(1, .35 + (total - q.s) / 30) / (1 + 4 * turn);
+    if (i) time += (q.s - out[i - 1].s) / v;
+    q.t = time;
+    const taper = Math.min(1, .35 + q.s / 14) * Math.min(1, .25 + (total - q.s) / 18);
+    q.w = 3.7 * taper * (.86 + .14 * Math.sin(q.s / 41 + p1)) * (1.08 - .22 * v / vmax);
+  });
+  return { pts: out, duration: time };
+}
+function ribbon(pts, upto) {
+  const left = [], right = [];
+  for (let i = 0; i <= upto; i++) {
+    const q = pts[i], h = q.w / 2;
+    left.push(`${(q.x + q.nx * h).toFixed(1)} ${(q.y + q.ny * h).toFixed(1)}`);
+    right.push(`${(q.x - q.nx * h).toFixed(1)} ${(q.y - q.ny * h).toFixed(1)}`);
+  }
+  return `M${left.join('L')}L${right.reverse().join('L')}Z`;
+}
+async function sketch() {
+  await wait(650);
+  let seed = 1, tip = null;
+  for (const group of SKETCH) {
+    for (const d of group.match(/M[^M]*/g)) {
+      const stroke = humanStroke(d.trim(), seed++);
+      const start = toScreen(stroke.pts[0].x, stroke.pts[0].y);
+      if (tip) {
+        const from = tip, gap = Math.hypot(start.x - from.x, start.y - from.y);
+        pencil.classList.add('hover');
+        await tween(Math.min(380, 90 + gap * .45), t => place(pencil, { x: from.x + (start.x - from.x) * t, y: from.y + (start.y - from.y) * t - Math.sin(t * Math.PI) * Math.min(18, gap * .08) }));
+      } else place(pencil, start);
+      pencil.classList.remove('hover');
+      pencil.classList.add('down');
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      inkLayer.append(path);
+      const { pts, duration } = stroke;
+      let i = 0;
+      await tween(duration, (_, p) => {
+        const now = p * duration;
+        while (i < pts.length - 1 && pts[i + 1].t <= now) i++;
+        path.setAttribute('d', ribbon(pts, Math.max(1, i)));
+        place(pencil, toScreen(pts[i].x, pts[i].y));
+      }, t => t);
+      tip = toScreen(pts[pts.length - 1].x, pts[pts.length - 1].y);
+      insert(new Node('vector', `Pencil ${roots.length + 1}`, 0, 0, 0, 0, { ink: true }), null);
+      await wait(70 + (seed * 37 % 11) * 18);
+    }
+    await wait(160 + (seed * 53 % 7) * 40);   // a beat before the next part of the layout
+  }
+  pencil.classList.remove('down', 'hover');
   await wait(900);
 }
 

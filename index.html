@@ -16,7 +16,9 @@
     overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
   }
-  .intro { padding: 96px 7vw 48px; }
+  /* The intro and the walkthrough share one column, so their text starts on the same left edge. */
+  .intro, .walkthrough { max-width: 1540px; margin: 0 auto; padding-left: 5vw; padding-right: 5vw; box-sizing: border-box; }
+  .intro { padding-top: 96px; padding-bottom: 48px; }
   .intro h1 {
     max-width: 1020px;
     font-size: clamp(22px, 2.6vw, 34px);
@@ -26,15 +28,15 @@
     color: #8a90ad;
   }
   .intro h1 strong { color: #2a2f45; font-weight: 400; }
-  .walkthrough { display: grid; grid-template-columns: minmax(150px, 250px) minmax(0, 1fr); align-items: start; gap: clamp(24px, 4vw, 64px); max-width: 1540px; margin: auto; padding: 18px 5vw 90px; }
+  .walkthrough { display: grid; grid-template-columns: minmax(150px, 250px) minmax(0, 1fr); align-items: start; gap: clamp(24px, 4vw, 64px); padding-top: 18px; padding-bottom: 90px; }
   .chapter { max-width: 250px; }
   .chapter h2 { font-size: clamp(23px, 2.5vw, 34px); line-height: 1; font-weight: 500; letter-spacing: -.04em; }
   .chapter p { margin-top: 10px; font-size: 15px; line-height: 1.55; color: #555c7b; }
   .chapter-copy { transition: opacity .22s ease; }
   .chapter-copy.is-changing { opacity: 0; }
   @media (max-width: 760px) {
-    .intro { padding: 52px 6vw 28px; }
-    .walkthrough { grid-template-columns: 1fr; gap: 20px; padding: 12px 5vw 55px; }
+    .intro { padding-top: 52px; padding-bottom: 28px; }
+    .walkthrough { grid-template-columns: 1fr; gap: 20px; padding-top: 12px; padding-bottom: 55px; }
     .chapter { grid-row: 2; max-width: 420px; }
   }
   @media (prefers-reduced-motion: reduce) { .chapter-copy { transition: none; } }
@@ -43,7 +45,7 @@
 </head>
 <body>
   <header class="intro">
-    <h1><strong>Meet Graphite,</strong> a fresh way to design interfaces on iPad. Sketch freely with Apple Pencil and turn rough concepts into fully functional UI designs. Step away from your desk and rediscover the joy of creative experimentation.</h1>
+    <h1><strong>Meet Graphite,</strong> a fresh way to design interfaces on iPad. Sketch freely with Apple Pencil and turn rough concepts into fully functional UI designs. Step away from your computer. Sit down, relax, pick up your iPad, and rediscover the joy of creative experimentation.</h1>
   </header>
 
   <section class="walkthrough" aria-label="Graphite design walkthrough">
