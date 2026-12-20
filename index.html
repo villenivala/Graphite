@@ -65,7 +65,7 @@
   }
   .screen { width: 100%; aspect-ratio: 3 / 4; background: linear-gradient(160deg,#f3f1fc,#eef5fc); border-radius: 22px; overflow: hidden; position: relative; }
   .screen video { width: 100%; height: 100%; object-fit: contain; display: block; }
-  .screen video { position: absolute; inset: 0; opacity: 0; transition: opacity .7s ease; }
+  .screen video { position: absolute; inset: 0; opacity: 0; transition: opacity .32s ease; }
   .screen video.on { opacity: 1; }
   @media (prefers-reduced-motion: reduce) { .screen video { transition: none; } }
   .placeholder {
@@ -108,8 +108,8 @@
       <div class="ipad">
         <div class="screen">
           <video class="on" src="clip1-sketch.mp4" poster="clip1-sketch.jpg" muted playsinline preload="auto" aria-label="Demo part 1: sketching a phone screen with Apple Pencil"></video>
-          <video src="clip2-build.mp4" poster="clip2-build.jpg" muted playsinline preload="metadata" aria-label="Demo part 2: building the screen as real layers"></video>
-          <video src="clip3-ship.mp4" poster="clip3-ship.jpg" muted playsinline preload="metadata" aria-label="Demo part 3: adding text and exporting"></video>
+          <video src="clip2-build.mp4" poster="clip2-build.jpg" muted playsinline preload="auto" aria-label="Demo part 2: building the screen as real layers"></video>
+          <video src="clip3-ship.mp4" poster="clip3-ship.jpg" muted playsinline preload="auto" aria-label="Demo part 3: adding text and exporting"></video>
           <div class="home-bar"></div>
         </div>
       </div>
@@ -122,14 +122,25 @@
     const buttons = steps.map(s => s.querySelector('button'));
     const bars = steps.map(s => s.querySelector('.bar i'));
     let cur = 0;
-    function show(i) {
+    let request = 0;
+    let requested = 0;
+    let visible = false;
+    async function show(i) {
+      const version = ++request;
       const prev = vids[cur];
-      cur = (i + vids.length) % vids.length;
-      const v = vids[cur];
-      v.preload = 'auto';
-      vids[(cur + 1) % vids.length].preload = 'auto';
+      const next = (i + vids.length) % vids.length;
+      requested = next;
+      const v = vids[next];
       v.currentTime = 0;
-      const p = v.play(); if (p) p.catch(() => {});
+      if (visible) {
+        try { await v.play(); } catch { /* The poster remains available. */ }
+      }
+      if (version !== request) {
+        if (next !== requested && next !== cur) v.pause();
+        return;
+      }
+      cur = next;
+      if (!visible) v.pause();
       vids.forEach(x => x.classList.toggle('on', x === v));
       steps.forEach((s, k) => {
         s.classList.toggle('active', k === cur);
@@ -145,7 +156,8 @@
     buttons.forEach((button, k) => button.addEventListener('click', () => show(k)));
     const io = new IntersectionObserver(es => es.forEach(e => {
       const v = vids[cur];
-      if (e.isIntersecting) { const p = v.play(); if (p) p.catch(() => {}); } else v.pause();
+      visible = e.isIntersecting;
+      if (visible) v.play().catch(() => {}); else vids.forEach(video => video.pause());
     }), { threshold: 0.25 });
     io.observe(document.querySelector('.ipad'));
   })();
