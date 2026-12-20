@@ -212,3 +212,102 @@
 .layer-clip { position: absolute; top: 141px; left: 0; right: 0; bottom: 0; overflow: hidden; }
 
 .node.frame svg.sketch-ink { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+
+/* ---------------------------------------------------------------- v2: native feature set */
+/* Draw toolbar: graphite pencil, marker, eraser and lasso, then swatches, weight and the handwriting button */
+.dtb { position: absolute; left: 451px; top: 909px; width: 474px; height: 95px; border-radius: 30px; background: #fff; box-shadow: 0 10px 28px rgba(0,0,0,.1), 0 0 0 1px rgba(0,0,0,.035); overflow: hidden; z-index: 6; transition: opacity .25s ease, transform .25s ease; }
+[data-mode="design"] .dtb { opacity: 0; transform: translateY(14px); }
+.dtb .tl { position: absolute; top: 21px; height: 83px; width: auto; transform: translateX(-50%); transition: top .28s cubic-bezier(.3,.7,.3,1); }
+.dtb .tl.on { top: 8px; }
+.dtb .colors { position: absolute; left: 217px; top: 9px; width: 239px; transition: opacity .25s ease; }
+.dtb .colors.off { opacity: .4; }
+
+/* Lasso */
+.stroke.picked path { fill: #6a58f0; }
+.lasso-line { position: absolute; left: 0; top: 0; width: 1376px; height: 1032px; overflow: visible; }
+.menu.lasso { width: 278px; min-width: 0; padding: 5px 0; border-radius: 14px; background: rgba(242,242,245,.98); font-size: 17px; }
+.menu.lasso .mi { height: 44px; margin: 0; border-radius: 0; padding: 0 16px; }
+.menu.lasso .mi.active { background: #e2e2e7; }
+
+/* Sketch to UI: a floating, resizable panel that leaves the canvas usable (no dimming) */
+.s2ui { position: absolute; left: 916px; top: 136px; width: 440px; height: 600px; border-radius: 22px; background: rgba(255,255,255,.97); box-shadow: 0 22px 60px rgba(0,0,0,.16), 0 0 0 1px rgba(0,0,0,.08); overflow: hidden; z-index: 8; transform-origin: 85% 0; animation: panel-in .26s cubic-bezier(.2,.8,.3,1); transition: opacity .22s ease, transform .22s ease; }
+.s2ui.out { opacity: 0; transform: scale(.96); }
+@keyframes panel-in { from { opacity: 0; transform: scale(.94) translateY(-6px); } }
+.s2ui .grab { height: 18px; background: #f3f3f5; display: grid; place-items: center; }
+.s2ui .grab i { width: 44px; height: 5px; border-radius: 3px; background: #c4c4c8; }
+.s2ui .hdr { position: relative; height: 62px; display: grid; place-items: center; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+.s2ui .close { position: absolute; left: 10px; top: 9px; height: 44px; padding: 0 16px; border-radius: 22px; background: #fff; box-shadow: 0 4px 18px rgba(0,0,0,.08), 0 0 0 .5px rgba(0,0,0,.04); display: flex; align-items: center; font-weight: 400; }
+.s2ui .body { position: absolute; top: 80px; left: 0; right: 0; bottom: 0; overflow: hidden; }
+.s2ui .scroll { padding: 8px 22px 30px; display: flex; flex-direction: column; gap: 12px; transition: transform .5s cubic-bezier(.3,.7,.2,1); }
+.s2ui .ref { display: flex; align-items: center; gap: 12px; font-size: 15px; }
+.s2ui .thumb { width: 84px; height: 56px; border-radius: 8px; background: #fff; flex: none; }
+.s2ui .sketchpad { height: 200px; border-radius: 16px; box-shadow: inset 0 0 0 1px rgba(142,142,147,.35); flex: none; }
+.s2ui .split { display: flex; justify-content: space-between; font-size: 17px; }
+.s2ui .dis { color: #c4c4c8; }
+.s2ui .lnk { color: #6a58f0; }
+.s2ui .tf { height: 34px; border-radius: 6px; box-shadow: inset 0 0 0 1px #dadade; display: flex; align-items: center; padding: 0 8px; font-size: 17px; color: #c4c4c8; flex: none; }
+.s2ui .acts { display: flex; align-items: center; gap: 8px; font-size: 17px; }
+.s2ui .acts .lnk { height: 34px; padding: 0 12px; border-radius: 17px; display: flex; align-items: center; }
+.s2ui .acts .lnk.active { background: rgba(106,88,240,.12); }
+.s2ui .prim { height: 34px; padding: 0 13px; border-radius: 17px; background: #6a58f0; color: #fff; display: flex; align-items: center; }
+.s2ui .note { margin: 0; font-size: 13px; line-height: 1.35; color: #8a8a8e; }
+.s2ui .lib { display: flex; flex-direction: column; gap: 10px; animation: menu-in .2s ease-out; }
+.s2ui .lib .sug { font-size: 15px; }
+.s2ui .lib .ins { height: 20px; display: flex; align-items: center; gap: 10px; font-size: 17px; color: #6a58f0; border-radius: 8px; }
+.s2ui .lib .ins.active { background: rgba(106,88,240,.12); box-shadow: 0 0 0 5px rgba(106,88,240,.12); }
+.s2ui .resize { position: absolute; right: 14px; bottom: 14px; mix-blend-mode: multiply; }
+.node.text.kit { font-weight: 600; }
+
+/* Layers ▸ Assets: the Graphite UI Kit */
+.panel-head .tab { font-size: 15px; color: #6e6e73; font-weight: 400; transition: font-size .15s ease; }
+.panel-head .tab.on { font-size: 18px; font-weight: 700; color: #1c1c1e; letter-spacing: -.01em; }
+.layers .assets { position: absolute; top: 58px; left: 0; right: 0; bottom: 0; padding: 0 32px; display: none; font-size: 17px; }
+.layers.show-assets .assets { display: block; }
+.layers.show-assets .search, .layers.show-assets .page-row, .layers.show-assets .layer-clip { display: none; }
+.assets .kit-h { margin-top: 5px; height: 23px; font-weight: 600; color: #8a8a8e; }
+.assets .kit-find { height: 49px; display: flex; align-items: center; border-bottom: 1px solid #e4e4e8; color: #c4c4c8; }
+.assets .kit-row { position: relative; min-height: 50px; display: flex; align-items: center; gap: 17px; color: #6a58f0; line-height: 1.2; border-radius: 10px; }
+.assets .kit-row img { flex: none; margin-left: 0; }
+.assets .kit-row span { padding: 13px 0; flex: 1; }
+.assets .kit-row + .kit-row::before { content: ""; position: absolute; left: 40px; right: 0; top: 0; height: 1px; background: #e4e4e8; }
+.assets .kit-row.active { background: rgba(106,88,240,.1); }
+.assets .kit-h.comp { margin-top: 41px; }
+.assets .kit-note { margin: 16px 0 0; color: #4a4a4f; line-height: 1.25; }
+.assets .kit-add { margin-top: 64px; display: flex; align-items: center; gap: 23px; color: #6a58f0; }
+.assets .kit-add b { font-weight: 300; font-size: 30px; line-height: 1; margin-left: 2px; }
+
+/* Top-bar More menu and its Import Image submenu */
+.menu.top { width: 235px; min-width: 0; padding: 6px 0; border-radius: 22px; font-size: 17px; }
+.menu.top .mi { height: 38px; margin: 0 6px; padding: 0 12px 0 8px; justify-content: flex-start; gap: 13px; }
+.menu.top .mi img { mix-blend-mode: multiply; flex: none; }
+.menu.top .mi .chev { margin-left: auto; }
+.menu.top .div { margin: 6px 16px; background: #e2e2e6; }
+.menu.sub { width: 221px; min-width: 0; padding: 8px 0; border-radius: 22px; font-size: 17px; z-index: 10; }
+.menu.sub .mi { height: 38px; margin: 0 6px; padding: 0 14px; }
+.menu.sub .mi.off { color: #8e8e93; }
+
+/* Photos picker (system sheet) */
+.sheet-dim { position: absolute; inset: 0; background: rgba(0,0,0,.2); z-index: 11; animation: fade-in .25s ease; transition: opacity .25s ease; }
+@keyframes fade-in { from { opacity: 0; } }
+.photos { position: absolute; left: 332px; top: 196px; width: 712px; height: 640px; border-radius: 26px; overflow: hidden; z-index: 12; box-shadow: 0 30px 80px rgba(0,0,0,.25); animation: sheet-in .38s cubic-bezier(.2,.8,.25,1); transition: opacity .25s ease, transform .3s ease; }
+.photos img { width: 712px; height: 640px; }
+.photos.out, .sheet-dim.out { opacity: 0; }
+.photos.out { transform: translateY(40px); }
+@keyframes sheet-in { from { opacity: 0; transform: translateY(70px); } }
+.photos .pick { position: absolute; width: 89px; height: 89px; box-shadow: inset 0 0 0 3px #6a58f0; opacity: 0; transition: opacity .12s; }
+.photos .pick.on { opacity: 1; }
+
+/* Image fill in the inspector */
+.img-row { height: 31px; display: flex; align-items: center; gap: 10px; font-size: 15px; }
+.img-row img { mix-blend-mode: multiply; }
+.img-row .lnk { color: #6a58f0; }
+.img-row .r { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.img-row.crop { margin-bottom: 8px; }
+.img-row.crop img { margin-left: auto; }
+
+/* Write to Find Component */
+.s2ui .sketchpad { position: relative; }
+.s2ui .sketchpad svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.s2ui .sketchpad .stroke path { fill: #1c1c1e; fill-opacity: .85; }
+.s2ui .split .dis.ready { color: #6a58f0; }
+.s2ui .tf.filled { color: #1c1c1e; }
