@@ -186,7 +186,7 @@ function geometry(n) {
   return `<div class="sec first" style="border-top:1px solid #ececf0">
     <div class="lbl">Alignment</div><div class="row align-row">${img('align-row')}</div>
     <div class="lbl">Position</div><div class="row">${fld('x', `<span class="pre">X</span>${Math.round(n.x)}`)}${fld('y', `<span class="pre">Y</span>${Math.round(n.y)}`)}</div>
-    <div class="lbl">Size</div><div class="row">${fld('w', `<span class="pre">W</span>${Math.round(n.w)}${n.al ? '<span class="hug">Hug<i class="chev"></i></span>' : ''}`)}${fld('h', `<span class="pre">H</span>${Math.round(n.h)}${n.al ? '<span class="hug">Hug<i class="chev"></i></span>' : ''}`)}${img('link', 'side-ic')}</div>
+    <div class="lbl">Size</div><div class="row">${fld('w', `<span class="pre">W</span>${Math.round(n.w)}${n.al && !n.al.fixed ? '<span class="hug">Hug<i class="chev"></i></span>' : ''}`)}${fld('h', `<span class="pre">H</span>${Math.round(n.h)}${n.al && !n.al.fixed ? '<span class="hug">Hug<i class="chev"></i></span>' : ''}`)}${img('link', 'side-ic')}</div>
     ${inFrame ? `<div class="lbl">Constraints</div><div class="row">${fld('cx', 'Left<i class="chev"></i>', 'dd')}${fld('cy', 'Top<i class="chev"></i>', 'dd')}</div>` : ''}
   </div>`;
 }
@@ -1017,18 +1017,25 @@ function kitLabel(parent, str, x, y = 14, size = 16, color = KIT_INK) {
   n.apply();
   return n;
 }
-function makeKit(name, parent, x, y) {
+function makeKit(name, parent, x, y, label) {
   if (name === 'Search Bar') {
     const f = insert(new Node('frame', name, x, y, 260, 48, { fill: KIT_SURFACE, radius: 12 }), parent);
     kitLabel(f, '⌕', 14); kitLabel(f, 'Search', 41);
     return f;
   }
   if (name === 'Tab Bar') {
-    const f = insert(new Node('frame', name, x, y, 260, 48, { fill: KIT_SURFACE, radius: 12 }), parent);
+    const f = insert(new Node('frame', name, x, y, 260, 48, { fill: KIT_SURFACE, radius: 12, pinned: true }), parent);
     ['Home', 'Saved', 'Profile'].forEach((l, i) => {
       const t = kitLabel(f, l, 0, 14, 14, i ? KIT_INK : '3D5CE0');
       t.x = Math.round(i * 86 + (86 - t.w) / 2); t.apply();
     });
+    return f;
+  }
+  if (name === 'Filter Chip') return chip(parent, x, y, label || 'Chip', false);
+  if (name === 'Button') {
+    const f = insert(new Node('frame', name, x, y, 10, 10, { fill: C.teal, radius: 14, al: { dir: 'h', gap: 0, pad: [24, 15] } }), parent);
+    T(f, 0, 0, label || 'Button', 'Body', C.white, 600);
+    relayout(f);
     return f;
   }
   const f = insert(new Node('frame', name, x, y, 174, 166, { fill: 'FFFFFF', radius: 12 }), parent);
@@ -1036,7 +1043,7 @@ function makeKit(name, parent, x, y) {
   kitLabel(f, 'Listing title', 10, 102); kitLabel(f, 'Availability · details', 10, 122, 12, '616E80'); kitLabel(f, '$58 / day', 10, 141, 13);
   return f;
 }
-const kitSize = name => name === 'Listing Card' ? [174, 166] : [260, 48];
+const kitSize = name => ({ 'Listing Card': [174, 166], 'Filter Chip': [90, 34], 'Button': [110, 52] })[name] || [260, 48];
 
 // ---- Draw toolbar ▸ Write to Find Component (PencilPrompt mode .find)
 const HANDWRITING = ['M80 108 L78 166 Q80 173 92 168', 'M63 129 L99 126',
@@ -1167,14 +1174,14 @@ function setPanelTab(tab) {
   ui('tab-assets').classList.toggle('on', tab === 'assets');
 }
 // Inserting from the kit drops the component at the centre of the selected frame (placeEditableDesign).
-async function insertFromKit(name) {
+async function insertFromKit(name, label) {
   const row = assetsEl.querySelector(`[data-kit="${name}"]`);
   const frame = sel[0] && sel[0].kind === 'frame' ? sel[0] : null;
   const [w, h] = kitSize(name);
   let node;
   await tapEl(row, { after: () => {
     row.classList.add('active');
-    node = makeKit(name, frame, frame ? Math.round((frame.w - w) / 2) : 0, frame ? Math.round((frame.h - h) / 2) : 0);
+    node = makeKit(name, frame, frame ? Math.round((frame.w - w) / 2) : 0, frame ? Math.round((frame.h - h) / 2) : 0, label);
     node.el.style.opacity = 0;
     select(node);
   } });
@@ -1239,17 +1246,11 @@ async function fillFromPhotos(n, photo, tile) {
 
 // ---------------------------------------------------------------- v3: the whole-screen story
 // The screen Sketch to UI generates from the sketch: same sections, kit listing cards with photo slots.
-function roamUI() {
-  const phone = roam({ search: true, chips: 'done', popular: true });
-  const cards = [[20, 340], [208, 340], [20, 580], [208, 580]].map(([x, y]) => makeKit('Listing Card', phone, x, y));
-  [['Bay Cruiser', 'Tomorrow · 5 seats', '$64 / day'], ['Coastline SUV', 'Today · 7 seats', '$82 / day'],
-   ['Trail Wagon', 'Sat · 5 seats', '$71 / day'], ['Vista Electric', 'Sun · 4 seats', '$59 / day']]
-    .forEach((texts, i) => texts.forEach((str, j) => rename(cards[i].children[j + 1], str)));
-  T(phone, 20, 540, 'Available this weekend', 'Title');
-  return { phone, cards };
-}
-// The same Roam screen, its parts grouped into sections that still sit at loose, uneven spots.
-function roamSections() {
+// Sketch to UI generates it in auto layout: a vertical stack of sections, card rows as nested rows,
+// and the tab bar pinned to the bottom.
+function roamUI() { return roamSections(); }
+const listingCards = phone => { const out = []; const walk = n => n.children.forEach(c => c.name === 'Listing Card' ? out.push(c) : walk(c)); walk(phone); return out; };
+function roamSections({ badge = false, tabBar = false } = {}) {
   const phone = insert(new Node('frame', 'Roam', 0, 0, 402, 874, { fill: C.cream }), null);
   const header = R('frame', phone, 20, 30, 10, 10, { name: 'Header', fill: null, al: { dir: 'v', gap: 6, pad: [0, 0] } });
   T(header, 0, 0, 'roam.', 'Title', C.teal); T(header, 0, 0, 'Find your next ride', 'Display'); T(header, 0, 0, 'Local cars for whatever’s next.', 'Body', C.muted);
@@ -1268,12 +1269,14 @@ function roamSections() {
   [['Bay Cruiser', 'Tomorrow · 5 seats', '$64 / day'], ['Coastline SUV', 'Today · 7 seats', '$82 / day'],
    ['Trail Wagon', 'Sat · 5 seats', '$71 / day'], ['Vista Electric', 'Sun · 4 seats', '$59 / day']]
     .forEach((texts, i) => texts.forEach((str, j) => rename(cards[i].children[j + 1], str)));
-  ratingBadge(cards[0]);
+  if (badge) ratingBadge(cards[0]);
   relayout(popular); relayout(weekend);
   phone.children.splice(phone.children.indexOf(weekend), 0, T(phone, 20, 546, 'Available this weekend', 'Title'));
   phone.children.pop();
-  makeKit('Tab Bar', phone, 71, 806).pinned = true;
-  return { phone, filters };
+  if (tabBar) makeKit('Tab Bar', phone, 71, 806);
+  phone.al = { dir: 'v', gap: 20, pad: [20, 28], fixed: true };
+  relayout(phone);
+  return { phone, cards };
 }
 function rename(textNode, str) { textNode.text = str; textNode.name = str; textNode.apply(); }
 function thumbSVG(bounds, strokes) {
@@ -1479,9 +1482,9 @@ const STEPS = [
       await wait(1600);
     } },
   { name: 'Draw a Change', title: 'Draw a Change', text: 'Circle part of your design and sketch the change. Preview it, then apply it as one undoable edit.',
-    setup() { sketchFrame(); const { phone } = roamUI(); makeKit('Tab Bar', phone, 71, 806); setCamera(470, 84, .92); },
+    setup() { sketchFrame(); roamSections({ tabBar: true }); setCamera(470, 84, .92); },
     async play() {
-      const phone = screenFrame(), card = phone.children.find(c => c.name === 'Listing Card');
+      const phone = screenFrame(), card = listingCards(phone)[0];
       await tapEl(ui('draw'), { after: () => setMode('draw') });
       await wait(400);
       await pickDrawTool('lasso');
@@ -1516,40 +1519,77 @@ const STEPS = [
       select(card);
       await wait(2400);
     } },
-  { name: 'Auto layout', title: 'Auto layout', text: 'Put the whole screen in auto layout. Sections stack evenly, and when you change the gap or hide a section, everything below reflows.',
-    setup() { sketchFrame(); roamSections(); setCamera(470, 84, .92); },
+  { name: 'Auto layout', title: 'Auto layout', text: 'Build a new screen in auto layout from the first layer. Everything you add lands in the stack, rows nest inside it, and one gap change respaces it all.',
+    setup() { roamSections({ badge: true, tabBar: true }); setCamera(63, 84, .92); },
     async play() {
-      const phone = screenFrame(), filters = phone.children.find(c => c.name === 'Filters');
-      await tap(toScreen(phone.ax + 300, phone.ay + 40), { after: () => select(phone) });
-      await wait(500);
-      await objectMenu(toScreen(phone.ax + 300, phone.ay + 40), 'Add auto layout');
-      phone.al = { dir: 'v', gap: 16, pad: [20, 28], fixed: true };
-      select(phone);
-      await reflowAnimated(phone, 650);
-      await wait(700);
+      // 1. A new frame beside the home screen.
+      await chooseTool('frame');
+      const f = insert(new Node('frame', 'Car Details', 442, 0, 1, 1, { fill: C.cream }), null);
+      sel = [f]; floatVisible = false; renderAll();
+      await drag(toScreen(442, 0), toScreen(844, 874), 700, t => { f.w = Math.max(1, Math.round(402 * t)); f.h = Math.max(1, Math.round(874 * t)); f.apply(); renderOverlay(); renderInspector(); });
+      resetTool(); select(f);
+      await wait(400);
+      // 2. Auto layout on the empty frame.
+      await objectMenu(toScreen(f.ax + 200, f.ay + 400), 'Add auto layout');
+      f.al = { dir: 'v', gap: 16, pad: [20, 28], fixed: true };
+      select(f);
+      await wait(600);
+      const next = () => { const kids = f.children.filter(c => !c.pinned); return kids.length ? Math.max(...kids.map(c => c.y + c.h)) + f.al.gap : f.al.pad[1]; };
+      const settle = async () => { await reflowAnimated(f, 420); await wait(200); };
+      // 3. Layers drop into the stack as they are made.
+      await drawShape('rect', f, 20, next(), 362, 300, { fill: 'DBE3F2', radius: 20, name: 'Photo' });
+      await settle();
+      await addText(f, 20, next(), 'Bay Cruiser', { preset: 'Display' });
+      await settle();
+      await addText(f, 20, next(), 'Tomorrow · 5 seats · ★ 4.9', { preset: 'Body' });
+      await settle();
+      // 4. Three chips from the kit stack up, then become a row nested in the stack.
+      await tapEl(ui('tab-assets'), { after: () => setPanelTab('assets') });
+      await wait(300);
+      const chips = [];
+      for (const label of ['Automatic', 'Hybrid', 'Bluetooth']) {
+        select(f, { float: false });
+        chips.push(await insertFromKit('Filter Chip', label));
+        await reflowAnimated(f, 360);
+      }
+      await tapSelect(chips[0]);
+      await moreAction('Select multiple (or hold ⇧)', () => {});
+      for (const c of chips.slice(1)) { await tap(toScreen(c.ax + c.w / 2, c.ay + c.h / 2), { after: () => select([...sel, c]) }); await wait(80); }
+      await objectMenu(toScreen(chips[1].ax + chips[1].w / 2, chips[1].ay + chips[1].h / 2), 'Add auto layout');
+      const row = new Node('frame', 'Features', chips[0].x, chips[0].y, 10, 10, { fill: null, al: { dir: 'h', gap: 8, pad: [0, 0] } });
+      f.children.splice(f.children.indexOf(chips[0]), 0, row); row.parent = f; f.el.append(row.el); row.apply();
+      chips.forEach(c => { f.children.splice(f.children.indexOf(c), 1); c.x -= row.x; c.y -= row.y; c.parent = row; row.children.push(c); row.el.append(c.el); c.apply(); });
+      select(row);
+      await reflowAnimated(f, 520);
+      await wait(300);
+      // 5. The button lands last; edit its label and it hugs the new text.
+      select(f, { float: false });
+      const button = await insertFromKit('Button');
+      await reflowAnimated(f, 400);
+      await retype(button.children[0], 'Book for $64 / day');
+      await reflowAnimated(f, 300);
+      await tapEl(ui('tab-layers'), { after: () => setPanelTab('layers') });
+      // 6. One gap change respaces the whole screen.
+      await tap(toScreen(f.ax + 300, f.ay + 820), { after: () => select(f) });
+      await wait(300);
       await swipeInspector(330);
-      await wait(200);
-      await field('gap', 24, () => { phone.al.gap = 24; });
-      await reflowAnimated(phone, 600);
-      await wait(900);
-      await objectMenu(toScreen(filters.ax + filters.w / 2, filters.ay + filters.h / 2), 'Hide');
-      filters.hidden = true; filters.el.style.display = 'none';
-      select(phone);
-      await reflowAnimated(phone, 600);
-      await wait(900);
+      await field('gap', 24, () => { f.al.gap = 24; });
+      await reflowAnimated(f, 600);
+      await wait(700);
       await tap({ x: 1068, y: 900 }, { after: () => select([]) });
-      await wait(1200);
+      const { x, y, s } = CAM;
+      await tween(900, t => { setCamera(x + (183 - x) * t, y + (92 - y) * t, s + (.7 - s) * t); renderOverlay(); });
+      await wait(2200);
     } },
   { name: 'Photos', title: 'Photos', text: 'Fill the listings with photos from your library, then double-tap a photo to crop it right on the canvas.',
     setup() {
       sketchFrame();
-      const { phone, cards } = roamUI();
-      makeKit('Tab Bar', phone, 71, 806);
+      const { cards } = roamSections({ badge: true, tabBar: true });
       ['photo-trail.jpg', 'photo-vista.jpg'].forEach((photo, i) => { cards[i + 2].children[0].image = photo; cards[i + 2].children[0].apply(); });
       setCamera(560, 70, .92);
     },
     async play() {
-      const [a, b] = screenFrame().children.filter(c => c.name === 'Listing Card');
+      const [a, b] = listingCards(screenFrame());
       await deepSelect(a.children[0]);
       await fillFromPhotos(a.children[0], 'photo-bay.jpg', [533, 215]);
       const photo = b.children[0];
