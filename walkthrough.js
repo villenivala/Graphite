@@ -1572,12 +1572,17 @@ function showStep(i) {
 const fadeTargets = () => [world, inkLayer.parentNode, overlay, layerList, inspBody];
 async function enterStep(i) {
   if (captionChapter !== i) showStep(i);
-  await tween(240, t => fadeTargets().forEach(el => { el.style.opacity = 1 - t; }));
+  // Calm hand-off between flows: a slow fade out, a moment of empty canvas, a slow
+  // fade in, then a short pause on the new scene before anything moves.
+  await tween(650, t => fadeTargets().forEach(el => { el.style.opacity = 1 - t; }));
   reset();
   editor.dataset.mode = 'design'; setModeImages('design');
   STEPS[i].setup();
   renderAll();
-  await tween(300, t => fadeTargets().forEach(el => { el.style.opacity = t; }));
+  fadeTargets().forEach(el => { el.style.opacity = 0; });
+  await wait(250);
+  await tween(750, t => fadeTargets().forEach(el => { el.style.opacity = t; }));
+  await wait(1000);
 }
 async function runSteps() {
   buildStepUI();
