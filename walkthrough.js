@@ -1531,7 +1531,7 @@ const STEPS = [
       await wait(2400);
     } },
   { name: 'Auto layout', title: 'Auto layout', text: 'Build a new screen in auto layout from the first layer. Everything you add lands in the stack, rows nest inside it, and one gap change respaces it all.',
-    setup() { roamSections({ badge: true, tabBar: true }); setCamera(63, 84, .92); },
+    setup() { roamSections({ badge: true, tabBar: true }); setCamera(301, 92, .88); },
     async play() {
       // 1. A new frame beside the home screen.
       await chooseTool('frame');
@@ -1588,28 +1588,23 @@ const STEPS = [
       await reflowAnimated(f, 600);
       await wait(700);
       await tap({ x: 1068, y: 900 }, { after: () => select([]) });
-      const { x, y, s } = CAM;
-      await tween(900, t => { setCamera(x + (183 - x) * t, y + (92 - y) * t, s + (.7 - s) * t); renderOverlay(); });
-      await wait(2200);
+      await wait(2400);
     } },
   { name: 'Photos', title: 'Photos', text: 'Fill the listings and the new details screen with photos from your library, then double-tap a photo to crop it right on the canvas.',
     setup() {
       const { cards } = roamSections({ badge: true, tabBar: true });
       ['photo-trail.jpg', 'photo-vista.jpg'].forEach((photo, i) => { cards[i + 2].children[0].image = photo; cards[i + 2].children[0].apply(); });
       this.details = carDetails();
-      setCamera(183, 92, .7);
+      setCamera(301, 92, .88);
     },
     async play() {
       const [a, b] = listingCards(screenFrame()), photo = this.details.photo;
-      const moveCamera = async (tx, ty, ts, ms = 800) => { const { x, y, s } = CAM; await tween(ms, t => { setCamera(x + (tx - x) * t, y + (ty - y) * t, s + (ts - s) * t); renderOverlay(); }); };
       await wait(300);
       await deepSelect(a.children[0]);
       await fillFromPhotos(a.children[0], 'photo-bay.jpg', [533, 215]);
       await deepSelect(b.children[0]);
       await fillFromPhotos(b.children[0], 'photo-coast.jpg', [442, 215]);
       // The same car on its details screen.
-      await tap({ x: 1040, y: 900 }, { after: () => select([]) });
-      await moveCamera(63, 84, .92);
       await deepSelect(photo, .4);
       await fillFromPhotos(photo, 'photo-bay.jpg', [533, 215]);
       // Double-tap the image fill to crop it on the canvas.
@@ -1624,7 +1619,6 @@ const STEPS = [
       await wait(300);
       await tapEl(ui('crop-done'), { after: () => hud.remove() });
       await tap({ x: 1040, y: 900 }, { after: () => select([]) });
-      await moveCamera(183, 92, .7);
       window.__walkthrough.built = clock;
       await wait(2800);
     } }
