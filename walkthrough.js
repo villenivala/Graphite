@@ -839,14 +839,17 @@ function relayout(n) {
   n.children.forEach(relayout);
   if (!n.al) return;
   const { dir, gap, pad: [px, py] } = n.al;
-  n.children.forEach(c => c.apply());
-  const cross = Math.max(0, ...n.children.map(c => dir === 'h' ? c.h : c.w));
+  // Pinned layers (a tab bar) and hidden ones stay out of the flow.
+  const flow = n.children.filter(c => !c.pinned && !c.hidden);
+  flow.forEach(c => c.apply());
+  const cross = Math.max(0, ...flow.map(c => dir === 'h' ? c.h : c.w));
   let at = dir === 'h' ? px : py;
-  n.children.forEach(c => {
+  flow.forEach(c => {
     if (dir === 'h') { c.x = at; c.y = py + Math.round((cross - c.h) / 2); at += c.w + gap; }
     else { c.y = at; c.x = px; at += c.h + gap; }
     c.apply();
   });
+  if (n.al.fixed) { n.apply(); return; }
   if (dir === 'h') { n.w = Math.round(at - gap + px); n.h = Math.round(cross + 2 * py); }
   else { n.h = Math.round(at - gap + py); n.w = Math.round(cross + 2 * px); }
   n.apply();
@@ -1245,6 +1248,33 @@ function roamUI() {
   T(phone, 20, 540, 'Available this weekend', 'Title');
   return { phone, cards };
 }
+// The same Roam screen, its parts grouped into sections that still sit at loose, uneven spots.
+function roamSections() {
+  const phone = insert(new Node('frame', 'Roam', 0, 0, 402, 874, { fill: C.cream }), null);
+  const header = R('frame', phone, 20, 30, 10, 10, { name: 'Header', fill: null, al: { dir: 'v', gap: 6, pad: [0, 0] } });
+  T(header, 0, 0, 'roam.', 'Title', C.teal); T(header, 0, 0, 'Find your next ride', 'Display'); T(header, 0, 0, 'Local cars for whatever’s next.', 'Body', C.muted);
+  relayout(header);
+  const search = R('frame', phone, 20, 162, 362, 54, { name: 'Search', fill: C.white, radius: 16, stroke: 'DDE5DD' });
+  T(search, 16, 17, 'Where are you headed?', 'Body', C.muted);
+  R('rect', search, 270, 7, 84, 40, { fill: C.teal, radius: 12, name: 'Button' });
+  T(search, 285, 18, 'Search', 'Label', C.white);
+  const filters = R('frame', phone, 20, 234, 10, 10, { fill: null, name: 'Filters', al: { dir: 'h', gap: 8, pad: [0, 0] } });
+  ['All cars', 'Airport', 'Monthly', 'Electric'].forEach((l, i) => chip(filters, 0, 0, l, !i));
+  relayout(filters);
+  T(phone, 20, 294, 'Popular near you', 'Title');
+  const row = (name, y) => R('frame', phone, 20, y, 10, 10, { name, fill: null, al: { dir: 'h', gap: 14, pad: [0, 0] } });
+  const popular = row('Popular', 344), weekend = row('This weekend', 588);
+  const cards = [popular, popular, weekend, weekend].map(r => makeKit('Listing Card', r, 0, 0));
+  [['Bay Cruiser', 'Tomorrow · 5 seats', '$64 / day'], ['Coastline SUV', 'Today · 7 seats', '$82 / day'],
+   ['Trail Wagon', 'Sat · 5 seats', '$71 / day'], ['Vista Electric', 'Sun · 4 seats', '$59 / day']]
+    .forEach((texts, i) => texts.forEach((str, j) => rename(cards[i].children[j + 1], str)));
+  ratingBadge(cards[0]);
+  relayout(popular); relayout(weekend);
+  phone.children.splice(phone.children.indexOf(weekend), 0, T(phone, 20, 546, 'Available this weekend', 'Title'));
+  phone.children.pop();
+  makeKit('Tab Bar', phone, 71, 806).pinned = true;
+  return { phone, filters };
+}
 function rename(textNode, str) { textNode.text = str; textNode.name = str; textNode.apply(); }
 function thumbSVG(bounds, strokes) {
   const [x0, y0, x1, y1] = bounds;
@@ -1486,34 +1516,29 @@ const STEPS = [
       select(card);
       await wait(2400);
     } },
-  { name: 'Auto layout', title: 'Auto layout', text: 'Wrap layers in auto layout. Change the gap or edit a label, and the row reflows on its own.',
-    setup() { sketchFrame(); roam({ search: true, chips: 'loose' }); setCamera(440, 85, 1.5); },
+  { name: 'Auto layout', title: 'Auto layout', text: 'Put the whole screen in auto layout. Sections stack evenly, and when you change the gap or hide a section, everything below reflows.',
+    setup() { sketchFrame(); roamSections(); setCamera(470, 84, .92); },
     async play() {
-      const phone = screenFrame();
-      const chips = phone.children.filter(c => c.al);
-      await tapSelect(chips[0]);
-      await moreAction('Select multiple (or hold ⇧)', () => {});
-      for (const c of chips.slice(1)) {
-        await tap(toScreen(c.ax + c.w / 2, c.ay + c.h / 2), { after: () => select([...sel, c]) });
-        await wait(80);
-      }
-      await wait(200);
-      const anchor = chips[2];
-      await objectMenu(toScreen(anchor.ax + anchor.w / 2, anchor.ay + anchor.h / 2), 'Add auto layout');
-      const row = new Node('frame', 'Frame 1', Math.min(...chips.map(c => c.x)), Math.min(...chips.map(c => c.y)), 10, 10, { fill: null, al: { dir: 'h', gap: 8, pad: [0, 0] } });
-      insert(row, phone);
-      chips.forEach(c => { remove(c); c.x -= row.x; c.y -= row.y; c.parent = row; row.children.push(c); row.el.append(c.el); c.apply(); });
-      select(row);
-      await reflowAnimated(row, 460);
-      await wait(300);
+      const phone = screenFrame(), filters = phone.children.find(c => c.name === 'Filters');
+      await tap(toScreen(phone.ax + 300, phone.ay + 40), { after: () => select(phone) });
+      await wait(500);
+      await objectMenu(toScreen(phone.ax + 300, phone.ay + 40), 'Add auto layout');
+      phone.al = { dir: 'v', gap: 16, pad: [20, 28], fixed: true };
+      select(phone);
+      await reflowAnimated(phone, 650);
+      await wait(700);
       await swipeInspector(330);
-      await wait(150);
-      await field('gap', 12, () => { row.al.gap = 12; });
-      await reflowAnimated(row, 360);
-      await wait(250);
-      await retype(chips[3].children[0], 'EV');
-      await wait(300);
+      await wait(200);
+      await field('gap', 24, () => { phone.al.gap = 24; });
+      await reflowAnimated(phone, 600);
+      await wait(900);
+      await objectMenu(toScreen(filters.ax + filters.w / 2, filters.ay + filters.h / 2), 'Hide');
+      filters.hidden = true; filters.el.style.display = 'none';
+      select(phone);
+      await reflowAnimated(phone, 600);
+      await wait(900);
       await tap({ x: 1068, y: 900 }, { after: () => select([]) });
+      await wait(1200);
     } },
   { name: 'Photos', title: 'Photos', text: 'Fill the listings with photos from your library, then double-tap a photo to crop it right on the canvas.',
     setup() {
