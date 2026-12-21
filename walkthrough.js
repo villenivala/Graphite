@@ -1278,6 +1278,17 @@ function roamSections({ badge = false, tabBar = false } = {}) {
   relayout(phone);
   return { phone, cards };
 }
+// The Car Details screen as the Auto layout step leaves it.
+function carDetails(x = 442) {
+  const f = insert(new Node('frame', 'Car Details', x, 0, 402, 874, { fill: C.cream, al: { dir: 'v', gap: 24, pad: [20, 28], fixed: true } }), null);
+  const photo = R('rect', f, 0, 0, 362, 300, { fill: 'DBE3F2', radius: 20, name: 'Photo' });
+  T(f, 0, 0, 'Bay Cruiser', 'Display'); T(f, 0, 0, 'Tomorrow · 5 seats · ★ 4.9', 'Body');
+  const row = R('frame', f, 0, 0, 10, 10, { name: 'Features', fill: null, al: { dir: 'h', gap: 8, pad: [0, 0] } });
+  ['Automatic', 'Hybrid', 'Bluetooth'].forEach(l => chip(row, 0, 0, l, false));
+  makeKit('Button', f, 0, 0, 'Book for $64 / day');
+  relayout(f);
+  return { frame: f, photo };
+}
 function rename(textNode, str) { textNode.text = str; textNode.name = str; textNode.apply(); }
 function thumbSVG(bounds, strokes) {
   const [x0, y0, x1, y1] = bounds;
@@ -1581,34 +1592,39 @@ const STEPS = [
       await tween(900, t => { setCamera(x + (183 - x) * t, y + (92 - y) * t, s + (.7 - s) * t); renderOverlay(); });
       await wait(2200);
     } },
-  { name: 'Photos', title: 'Photos', text: 'Fill the listings with photos from your library, then double-tap a photo to crop it right on the canvas.',
+  { name: 'Photos', title: 'Photos', text: 'Fill the listings and the new details screen with photos from your library, then double-tap a photo to crop it right on the canvas.',
     setup() {
-      sketchFrame();
       const { cards } = roamSections({ badge: true, tabBar: true });
       ['photo-trail.jpg', 'photo-vista.jpg'].forEach((photo, i) => { cards[i + 2].children[0].image = photo; cards[i + 2].children[0].apply(); });
-      setCamera(560, 70, .92);
+      this.details = carDetails();
+      setCamera(183, 92, .7);
     },
     async play() {
-      const [a, b] = listingCards(screenFrame());
+      const [a, b] = listingCards(screenFrame()), photo = this.details.photo;
+      const moveCamera = async (tx, ty, ts, ms = 800) => { const { x, y, s } = CAM; await tween(ms, t => { setCamera(x + (tx - x) * t, y + (ty - y) * t, s + (ts - s) * t); renderOverlay(); }); };
+      await wait(300);
       await deepSelect(a.children[0]);
       await fillFromPhotos(a.children[0], 'photo-bay.jpg', [533, 215]);
-      const photo = b.children[0];
-      await deepSelect(photo);
-      await fillFromPhotos(photo, 'photo-coast.jpg', [442, 215]);
+      await deepSelect(b.children[0]);
+      await fillFromPhotos(b.children[0], 'photo-coast.jpg', [442, 215]);
+      // The same car on its details screen.
+      await tap({ x: 1040, y: 900 }, { after: () => select([]) });
+      await moveCamera(63, 84, .92);
+      await deepSelect(photo, .4);
+      await fillFromPhotos(photo, 'photo-bay.jpg', [533, 215]);
       // Double-tap the image fill to crop it on the canvas.
       const mid = () => toScreen(photo.ax + photo.w / 2, photo.ay + photo.h / 2);
       let hud;
       await doubleTap(mid(), () => { hud = cropHUD(); });
       await wait(500);
-      await pinchOut(mid(), 14, 54, 700, t => { photo.zoom = 1 + .6 * t; photo.apply(); });
+      await pinchOut(mid(), 14, 54, 700, t => { photo.zoom = 1 + .45 * t; photo.apply(); });
       await wait(200);
       const start = mid();
-      await drag(start, { x: start.x - 26, y: start.y }, 520, t => { photo.focusX = .5 + .32 * t; photo.apply(); });
+      await drag(start, { x: start.x - 30, y: start.y }, 520, t => { photo.focusX = .5 + .25 * t; photo.apply(); });
       await wait(300);
       await tapEl(ui('crop-done'), { after: () => hud.remove() });
       await tap({ x: 1040, y: 900 }, { after: () => select([]) });
-      const { x, y, s } = CAM;
-      await tween(800, t => { setCamera(x + (704 - x) * t, y + (92 - y) * t, s + (.88 - s) * t); renderOverlay(); });
+      await moveCamera(183, 92, .7);
       window.__walkthrough.built = clock;
       await wait(2800);
     } }
